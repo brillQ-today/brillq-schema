@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brillq-schema"
+version = "0.1.0"
+description = "One JSON Schema for every model provider: adapt it to OpenAI, Anthropic and Gemini rules, keep dropped constraints as instructions, and validate the answer against the full original schema."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "brillQ sp. z o.o.", email = "hello@brillq.today" }]
+keywords = ["json schema", "structured outputs", "function calling", "tool schema", "openai", "anthropic", "gemini", "validation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://brillq.today"
+Repository = "https://github.com/brillQ824/brillq-schema"
+Issues = "https://github.com/brillQ824/brillq-schema/issues"
+Changelog = "https://github.com/brillQ824/brillq-schema/blob/main/CHANGELOG.md"
+
+[project.scripts]
+brillq-schema = "brillq_schema.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+brillq_schema = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003", "B905"]

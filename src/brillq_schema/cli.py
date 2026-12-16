@@ -1,0 +1,108 @@
+"""Command line interface: ``brillq-schema adapt | check | validate``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from ._console import echo, run_cli
+from .adapt import PROVIDERS, adapt, as_tool
+from .validate import validate
+
+
+def _load(path: str) -> object:
+    text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="brillq-schema",
+        description="Adapt a JSON Schema to model providers and validate answers against the original.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("demo", help="a short tour on built-in sample data, no setup needed")
+    providers = [p for p in PROVIDERS if p != "generic"]
+    run = sub.add_parser("adapt", help="print the schema adapted for one provider")
+    run.add_argument("schema", help="JSON Schema file, or - for stdin")
+    run.add_argument("--provider", choices=providers, required=True)
+    run.add_argument("--tool", metavar="NAME", help="print a tool definition with this name")
+    run.add_argument("--description", default="", help="tool description")
+    check = sub.add_parser("check", help="list what each provider changes and what it cannot express")
+    check.add_argument("schema")
+    check.add_argument("--provider", choices=[*providers, "all"], default="all")
+    check.add_argument("--json", action="store_true")
+    val = sub.add_parser("validate", help="validate an answer against the original schema")
+    val.add_argument("answer", help="JSON answer file, or - for stdin")
+    val.add_argument("--schema", required=True)
+    val.add_argument("--provider", choices=providers, help="restore the answer from this provider's shape first")
+    return parser
+
+
+def _main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "adapt":
+            schema = _load(args.schema)
+            if args.tool:
+                tool, adapted = as_tool(args.tool, args.description, schema, args.provider)
+                echo(json.dumps(tool, indent=2, ensure_ascii=False))
+            else:
+                adapted = adapt(schema, args.provider)
+                echo(json.dumps(adapted.schema, indent=2, ensure_ascii=False))
+            for change in adapted.changes:
+                echo(f"changed {change}", file=sys.stderr)
+            for problem in adapted.problems:
+                echo(f"PROBLEM {problem}", file=sys.stderr)
+            return 1 if adapted.problems else 0
+        if args.command == "check":
+            schema = _load(args.schema)
+            chosen = [p for p in PROVIDERS if p != "generic"] if args.provider == "all" else [args.provider]
+            report = {}
+            for provider in chosen:
+                adapted = adapt(schema, provider)
+                report[provider] = {"changes": [str(c) for c in adapted.changes], "problems": adapted.problems}
+            if args.json:
+                echo(json.dumps(report, indent=2))
+            else:
+                for provider, data in report.items():
+                    status = "ok" if not data["problems"] else "PROBLEMS"
+                    echo(f"{provider}: {len(data['changes'])} change(s), {status}")
+                    for line in data["changes"]:
+                        echo(f"  - {line}")
+                    for line in data["problems"]:
+                        echo(f"  ! {line}")
+            return 1 if any(d["problems"] for d in report.values()) else 0
+        schema = _load(args.schema)
+        answer = _load(args.answer)
+        if args.provider:
+            adapted = adapt(schema, args.provider)
+            answer = adapted.restore(answer)
+            errors = adapted.validate(answer, restored=True)
+        else:
+            errors = validate(answer, schema)  # type: ignore[arg-type]
+        if not errors:
+            echo("valid")
+            echo(json.dumps(answer, indent=2, ensure_ascii=False))
+            return 0
+        for error in errors:
+            echo(f"invalid: {error}")
+        return 1
+    except (OSError, ValueError) as error:
+        echo(f"brillq-schema: {error}", file=sys.stderr)
+        return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point: welcome screen without arguments, the demo, and messages instead of tracebacks."""
+    from . import demo
+
+    return run_cli(_main, "brillq-schema", argv, intro=demo.intro, demo=demo.run)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
