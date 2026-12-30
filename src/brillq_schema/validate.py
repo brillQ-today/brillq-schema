@@ -2,25 +2,16 @@
 
 from __future__ import annotations
 
-import ipaddress
 import math
-import re
 from collections.abc import Hashable, Iterator, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
 from fractions import Fraction
 from typing import Any
 from urllib.parse import unquote
 
-from .patterns import compile_pattern, is_pattern
+from .formats import is_format
+from .patterns import compile_pattern
 
-_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-_URI = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*:[^\s]*")
-_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-_HOSTNAME = re.compile(r"(?=.{1,253}\Z)([A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*")
-_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-_TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])?", re.I)
-_DURATION = re.compile(r"P(?!\Z)([0-9]+Y)?([0-9]+M)?([0-9]+W)?([0-9]+D)?(T(?=[0-9])([0-9]+H)?([0-9]+M)?([0-9]+(\.[0-9]+)?S)?)?")
 _TYPES = ("null", "boolean", "integer", "number", "string", "array", "object")
 
 
@@ -32,40 +23,6 @@ class Error:
 
     def __str__(self) -> str:
         return f"{self.path or '$'}: {self.message}"
-
-
-def _check_format(fmt: str, value: str) -> bool:
-    try:
-        if fmt == "date":
-            return bool(_DATE.fullmatch(value) and date.fromisoformat(value))
-        if fmt == "date-time":
-            if not (value[10:11] in ("T", "t", " ") and _DATE.fullmatch(value[:10]) and _TIME.fullmatch(value[11:])
-                    and re.search(r"([Zz]|[+-][0-9:]{5})\Z", value)):
-                return False
-            return bool(datetime.fromisoformat(value[:10]))
-        if fmt == "time":
-            return bool(_TIME.fullmatch(value))
-        if fmt == "email":
-            return bool(_EMAIL.fullmatch(value))
-        if fmt in ("uri", "iri", "uri-reference"):
-            return bool(_URI.fullmatch(value)) if fmt != "uri-reference" else not re.search(r"\s", value)
-        if fmt == "uuid":
-            return bool(_UUID.fullmatch(value))
-        if fmt == "ipv4":
-            ipaddress.IPv4Address(value)
-            return True
-        if fmt == "ipv6":
-            ipaddress.IPv6Address(value)
-            return "%" not in value
-        if fmt in ("hostname", "idn-hostname"):
-            return bool(_HOSTNAME.fullmatch(value))
-        if fmt == "duration":
-            return bool(_DURATION.fullmatch(value))
-        if fmt == "regex":
-            return is_pattern(value)
-    except ValueError:
-        return False
-    return True
 
 
 def _is_finite(value: float) -> bool:
@@ -215,7 +172,7 @@ class Validator:
             yield Error(path, f"must have at most {schema['maxLength']} characters", "maxLength")
         if "pattern" in schema and not compile_pattern(schema["pattern"]).search(value):
             yield Error(path, f"must match the pattern {schema['pattern']}", "pattern")
-        if "format" in schema and not _check_format(schema["format"], value):
+        if "format" in schema and not is_format(schema["format"], value):
             yield Error(path, f"is not a valid {schema['format']}", "format")
 
     def _number(self, value: float, schema: Mapping[str, Any], path: str) -> Iterator[Error]:
