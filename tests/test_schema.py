@@ -622,6 +622,15 @@ def test_listed_properties_make_an_object_with_a_note():
         assert adapted.schema["type"] == "object" and any("only an object" in str(change) for change in adapted.changes)
 
 
+def test_limits_on_keys_that_match_no_pattern_are_noted():
+    patterns = {"type": "object", "patternProperties": {"^x": {"type": "string"}}}
+    for others, limited in ((None, True), (True, True), ({}, True), (False, False), ({"type": "integer"}, False)):
+        schema = {**patterns, **({} if others is None else {"additionalProperties": others})}
+        for provider in ("openai", "anthropic", "gemini"):
+            notes = [str(change) for change in adapt(obj({"m": schema}), provider).changes]
+            assert any("keys that match no pattern" in note for note in notes) is limited
+
+
 def test_maps_for_gemini_are_lists_too():
     schema = obj({"m": {"type": "object", "additionalProperties": {"type": "integer"}, "minProperties": 1, "maxProperties": 2},
                   "n": {"anyOf": [{"type": "null"}, {"type": "object", "additionalProperties": {"type": "string"}}]}},

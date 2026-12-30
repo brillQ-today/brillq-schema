@@ -28,8 +28,9 @@ Rules (December 2026):
 
 Keywords a provider does not accept are not lost: they are written into the
 description as plain instructions, and :meth:`Adapted.validate` checks the
-answer against the full original schema. The adapted schema never forbids
-more than the original one without a note in ``changes`` or ``problems``.
+answer against the full original schema. Objects are closed: a property that
+the original schema does not name cannot be given. Where the adapted schema
+forbids more than that, ``changes`` or ``problems`` has a note.
 """
 
 from __future__ import annotations
@@ -591,6 +592,8 @@ class _Adapter:
         if is_object and "patternProperties" in node and not node.get("properties"):
             node["additionalProperties"] = _union([*node["patternProperties"].values(),
                                                    *([extra] if isinstance(extra, dict) and extra else [])])
+            if extra in (None, True, {}):
+                self.note(path, "patternProperties", "converted", "keys that match no pattern are limited to the same schemas")
         required, raw_properties = node.get("required", []), node.get("properties", {})
         self.keywords(node, path, hints, types)
         self.children(node, path, hints)
