@@ -4,7 +4,7 @@ import warnings
 
 import pytest
 
-from brillq_schema import validate
+from brillq_schema import Validator, adapt, validate
 
 # ------------------------------------------------------------------ patterns
 
@@ -76,3 +76,86 @@ def test_formats_follow_their_standards(name, valid, invalid):
     for text in invalid:
         assert validate(text, {"format": name}), text
     assert validate(5, {"format": name}) == []
+
+
+# ------------------------------------------------------------------ references
+
+TREE = {"$id": "https://example.com/tree", "$dynamicAnchor": "node", "type": "object",
+        "properties": {"data": True, "children": {"type": "array", "items": {"$dynamicRef": "#node"}}}}
+
+
+@pytest.mark.parametrize("schema, valid, invalid", [
+    ({"$ref": "#name", "$defs": {"A": {"$anchor": "name", "type": "string"}}}, ["a"], [1]),
+    ({"$id": "https://example.com/root", "$ref": "item", "$defs": {
+        "I": {"$id": "item", "$ref": "#/$defs/T", "$defs": {"T": {"type": "string"}}}, "T": {"type": "integer"}}}, ["a"], [1]),
+    ({"$id": "urn:example:root", "$ref": "urn:example:root#/$defs/T", "$defs": {"T": {"$ref": "#n"}, "N": {"$anchor": "n", "const": 1}}},
+     [1], [2]),
+    ({"$ref": "#/$defs/A/unknown/part", "$defs": {"A": {"unknown": {"part": {"type": "string"}}}}}, ["a"], [1]),
+    ({"enum": [{"$id": "https://example.com/x", "type": "string"}, 1], "$defs": {"X": {"$id": "https://example.com/x", "type": "integer"}},
+      "$ref": "https://example.com/x"}, [1], ["a"]),
+    ({"$ref": "tree", "$id": "https://example.com/strict", "$dynamicAnchor": "node", "unevaluatedProperties": False,
+      "$defs": {"T": TREE}}, [{"children": [{"data": 1}]}], [{"children": [{"daat": 1}]}, {"x": 1}]),
+    ({"$ref": "https://example.com/tree", "$defs": {"T": TREE}}, [{"children": [{"daat": 1}]}], [{"children": [1]}]),
+    ({"$dynamicRef": "#/$defs/A", "$defs": {"A": {"type": "string"}}}, ["a"], [1]),
+    ({"$schema": "https://json-schema.org/draft/2019-09/schema", "$id": "https://example.com/a", "$recursiveAnchor": True, "type": "object",
+      "properties": {"a": {"$id": "b", "$recursiveAnchor": True, "additionalProperties": {"$recursiveRef": "#"}}}},
+     [{"a": {"x": {}}}], [{"a": {"x": 1}}]),
+])
+def test_references_inside_the_document(schema, valid, invalid):
+    for value in valid:
+        assert validate(value, schema) == [], value
+    for value in invalid:
+        assert validate(value, schema), value
+
+
+def test_older_drafts_keep_their_own_rules():
+    schema = {"definitions": {"A": {"type": "string"}}, "$ref": "#/definitions/A", "maxLength": 1}
+    assert validate("abc", schema)
+    seven = {"$schema": "http://json-schema.org/draft-07/schema#", **schema}
+    assert validate("abc", seven) == [] and validate(1, seven)  # up to draft 7 nothing next to $ref counts
+    assert adapt(schema, "openai").schema["properties"]["value"]["maxLength"] == 1
+    adapted = adapt({**seven, "description": "A name."}, "openai")
+    assert adapted.parse('{"value": "abc"}') == ("abc", []) and "maxLength" not in str(adapted.schema)
+    four = {"$schema": "http://json-schema.org/draft-04/schema#", "id": "http://example.com/a", "$id": "b", "$ref": "#x",
+            "definitions": {"X": {"id": "#x", "type": "integer"}}}
+    assert validate(1, four) == [] and validate(1.0, four) and validate(1.0, {"type": "integer"}) == []
+
+
+@pytest.mark.parametrize("schema, message", [
+    ({"$ref": "https://example.com/other"}, "only local references"),
+    ({"$ref": "#missing"}, "points to nothing"),
+    ({"$schema": "http://json-schema.org/draft-03/schema#"}, "draft 3 of JSON Schema is not supported"),
+    ({"required": True}, "'required' must be a list"),
+    ({"properties": {"a": {"minLength": "3"}}}, "'minLength' must be a number"),
+    ({"properties": {"a": "string"}}, "expected a schema"),
+    ({"additionalProperties": "false"}, "'additionalProperties' must be a schema"),
+    ({"maximum": True}, "'maximum' must be a number"),
+    ({"multipleOf": 0}, "greater than 0"),
+    ({"dependentRequired": {"a": "b"}}, "a list of names"),
+    ({"anyOf": [{"type": "any"}]}, "unknown type 'any'"),
+])
+def test_what_cannot_be_checked_is_refused_whatever_the_value(schema, message):
+    for use in (lambda: validate(None, schema), lambda: adapt(schema, "openai")):
+        with pytest.raises(ValueError, match=message):
+            use()
+
+
+def test_values_nested_too_deeply_are_refused():
+    value = 0
+    for _ in range(100_000):
+        value = [value]
+    with pytest.raises(ValueError, match="too deeply"):
+        validate(value, {"items": {"$ref": "#"}})
+
+
+def test_references_reach_the_provider_as_definitions():
+    schema = {"$id": "https://example.com/order", "type": "object", "required": ["a", "b"], "properties": {
+        "a": {"$ref": "#name"}, "b": {"$ref": "item#/$defs/T"}, "c": {"$dynamicRef": "#name"}},
+        "$defs": {"A": {"$dynamicAnchor": "name", "type": "string", "maxLength": 2},
+                  "I": {"$id": "item", "$defs": {"T": {"$ref": "#t"}, "U": {"$anchor": "t", "type": "integer"}}}}}
+    for provider in ("openai", "anthropic", "gemini"):
+        adapted = adapt(schema, provider)
+        assert adapted.ok and not {"$id", "$anchor", "$dynamicAnchor", "$dynamicRef"} & set(str(adapted.schema).split("'"))
+        assert Validator(adapted.schema).ok({"a": "x", "b": 1, "c": "y"}) and not Validator(adapted.schema).ok({"a": "x", "b": "1", "c": "y"})
+    with pytest.raises(ValueError, match="more than one possible target"):
+        adapt({"$ref": "tree", "$id": "https://example.com/strict", "$dynamicAnchor": "node", "$defs": {"T": TREE}}, "openai")

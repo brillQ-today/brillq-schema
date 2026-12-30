@@ -34,18 +34,18 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import unquote
 
-from .validate import Error, Validator, equal, is_multiple, resolve_pointer, validate
+from .references import SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_VALUES, References
+from .validate import Error, Validator, equal, is_multiple, validate
 
 PROVIDERS = ("openai", "anthropic", "gemini", "generic")
 OPENAI_FORMATS = {"date-time", "time", "date", "duration", "email", "hostname", "ipv4", "ipv6", "uuid"}
 ANTHROPIC_FORMATS = OPENAI_FORMATS | {"uri"}
 GEMINI_FORMATS = {"string": {"date-time", "enum"}, "number": {"float", "double"}, "integer": {"int32", "int64"}}
-SILENT = {"$schema", "$id", "$comment", "$anchor", "readOnly", "writeOnly", "deprecated"}
-SCHEMA_MAPS = ("properties", "patternProperties", "dependentSchemas")
-SCHEMA_LISTS = ("anyOf", "oneOf", "allOf", "prefixItems")
-SCHEMA_VALUES = ("items", "additionalProperties", "not", "if", "then", "else", "contains", "propertyNames",
-                 "unevaluatedItems", "unevaluatedProperties")
+# Keywords that only serve references; they are followed and written as "#/$defs/Name".
+IDENTIFIERS = {"$schema", "$id", "$anchor", "$dynamicAnchor", "$recursiveAnchor", "$defs", "definitions"}
+SILENT = {"$comment", "readOnly", "writeOnly", "deprecated"}
 # Keywords that say nothing about which values are valid.
 ANNOTATIONS = SILENT | {"title", "description", "default", "examples", "discriminator"}
 # Keywords that only make sense together; two different groups are not merged.
@@ -211,34 +211,37 @@ def _modern(node: dict[str, Any]) -> dict[str, Any]:
 
 def _collect_references(root: dict[str, Any], hoist_root: bool) -> dict[str, Any]:
     """The schema with everything a reference points to directly in ``$defs``, wherever it was defined."""
+    references = References(root)
     defs: dict[str, Any] = {}
-    names: dict[str, str] = {}
+    names: dict[int, str] = {} if hoist_root else {id(root): "#"}
     reserved = set(root.get("$defs", {}))
 
-    def name_for(ref: str) -> str:
-        if ref == "#" and not hoist_root:
-            return ref
-        if ref not in names:
-            target = resolve_pointer(root, ref)
-            last = ref.split("/")[-1].replace("~1", "/").replace("~0", "~") if ref != "#" else "Root"
-            name = last
-            if ref != f"#/$defs/{ref.split('/')[-1]}":
-                number = 1
+    def name_for(target: Any, ref: str) -> str:
+        if id(target) not in names:
+            document, _, fragment = ref.partition("#")
+            last = unquote((fragment or document).split("/")[-1]).replace("~1", "/").replace("~0", "~") or "Root"
+            name, number = last, 1
+            if target is not root.get("$defs", {}).get(name):
                 while name in reserved:
                     number += 1
                     name = f"{last}{number}"
                 reserved.add(name)
-            names[ref] = "#/$defs/" + name.replace("~", "~0").replace("/", "~1")
+            names[id(target)] = "#/$defs/" + name.replace("~", "~0").replace("/", "~1")
             defs[name] = {}
             defs[name] = convert(target)
-        return names[ref]
+        return names[id(target)]
 
     def convert(node: Any) -> Any:
         if not isinstance(node, dict):
             return node
-        out = _map_schemas(_modern({k: v for k, v in node.items() if k not in ("$defs", "definitions")}), convert)
-        if isinstance(out.get("$ref"), str):
-            out["$ref"] = name_for(out["$ref"])
+        dropped = IDENTIFIERS | ({"id"} if references.place(node).draft == 4 else set())
+        kept = ANNOTATIONS | {"$ref"} if references.alone(node) else node.keys()
+        out = _map_schemas(_modern({k: v for k, v in node.items() if k in kept and k not in dropped}), convert)
+        if "$ref" in out:
+            out["$ref"] = name_for(references.resolve(out["$ref"], node), out["$ref"])
+        for ref in [out.pop(key) for key in ("$dynamicRef", "$recursiveRef") if key in out]:
+            only = {"$ref": name_for(references.only_target(ref, node), ref)}
+            out = {**out, **(only if "$ref" not in out else {"allOf": [*out.get("allOf", []), only]})}
         return out
 
     result: dict[str, Any] = convert(root)
@@ -352,11 +355,7 @@ def load_schema(schema: Any) -> dict[str, Any]:
         schema = json.loads(schema)
     if not isinstance(schema, Mapping):
         raise ValueError(f"the schema must be a JSON object, got {type(schema).__name__}")
-    data: dict[str, Any] = copy.deepcopy(dict(schema))
-    if "definitions" in data and "$defs" not in data:
-        data["$defs"] = data.pop("definitions")
-        data = json.loads(json.dumps(data).replace('"#/definitions/', '"#/$defs/'))
-    return data
+    return copy.deepcopy(dict(schema))
 
 
 # --------------------------------------------------------------------------- the adapter

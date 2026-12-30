@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Hashable, Iterator, Mapping
+from collections.abc import Generator, Hashable, Iterator, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
-from urllib.parse import unquote
 
 from .formats import is_format
 from .patterns import compile_pattern
-
-_TYPES = ("null", "boolean", "integer", "number", "string", "array", "object")
+from .references import References
 
 
 @dataclass(frozen=True)
@@ -44,9 +42,7 @@ def _type_ok(expected: str, value: Any) -> bool:
         return isinstance(value, str)
     if expected == "array":
         return isinstance(value, list)
-    if expected == "object":
-        return isinstance(value, dict)
-    raise ValueError(f"unknown type {expected!r} in the schema, expected one of {', '.join(_TYPES)}")
+    return isinstance(value, dict)
 
 
 def _identity(value: Any) -> Hashable:
@@ -70,69 +66,88 @@ def is_multiple(value: float, step: float) -> bool:
     return number % unit == 0
 
 
-def resolve_pointer(root: Any, ref: str) -> Any:
-    """The part of the schema that a local reference such as ``#/$defs/Name`` points to."""
-    if ref != "#" and not ref.startswith("#/"):
-        raise ValueError(f"only local references are supported, got {ref!r}")
-    node = root
-    for part in ref[2:].split("/") if ref != "#" else []:
-        try:
-            if isinstance(node, list):
-                node = node[int(part)]
-                continue
-            plain = part.replace("~1", "/").replace("~0", "~")
-            node = node[plain] if plain in node else node[unquote(plain)]
-        except (KeyError, IndexError, TypeError, ValueError):
-            raise ValueError(f"the reference {ref!r} points to nothing in the schema") from None
-    return node
-
-
 class Validator:
     def __init__(self, schema: Mapping[str, Any] | bool) -> None:
         self.root = schema
-        self._following: set[tuple[str, int]] = set()
-        self._answers: dict[tuple[int, int], tuple[bool, Any, Any]] = {}
+        self.references = References(schema)
+        self._scope: tuple[str, ...] = ()  # the base URIs passed on the way to the current schema, for dynamic references
+        self._following: set[tuple[int, int, tuple[str, ...]]] = set()
+        self._answers: dict[tuple[int, int, tuple[str, ...]], tuple[bool, Any, Any]] = {}
 
-    def resolve(self, ref: str) -> Any:
-        return resolve_pointer(self.root, ref)
+    def resolve(self, ref: str, schema: Any = None) -> Any:
+        """What a reference points to, seen from ``schema`` (by default from the root)."""
+        return self.references.resolve(ref, schema)
 
-    def _follow(self, ref: str, value: Any, path: str) -> Iterator[Error]:
-        step = (ref, id(value))
+    def _targets(self, schema: Mapping[str, Any]) -> Iterator[tuple[str, Any]]:
+        if "$ref" in schema:
+            yield schema["$ref"], self.resolve(schema["$ref"], schema)
+        for key in ("$dynamicRef", "$recursiveRef"):
+            if key in schema:
+                yield schema[key], self.references.resolve_dynamic(schema[key], schema, self._scope)
+
+    def _enter(self, schema: Any) -> tuple[str, ...]:
+        """Add the resource of ``schema`` to the dynamic scope; returns the scope to go back to."""
+        before = self._scope
+        if self.references.has_dynamic and self.references.place(schema).base not in before:
+            self._scope = (*before, self.references.place(schema).base)
+        return before
+
+    def _follow(self, ref: str, target: Any, value: Any, path: str) -> Iterator[Error]:
+        step = (id(target), id(value), self._scope)
         if step in self._following:
             raise ValueError(f"the reference {ref!r} leads back to itself")
         self._following.add(step)
         try:
-            yield from self._errors(value, self.resolve(ref), path)
+            yield from self._errors(value, target, path)
         finally:
             self._following.discard(step)
 
     def errors(self, value: Any, schema: Any = None, path: str = "") -> Iterator[Error]:
         """Every way ``value`` breaks ``schema`` (by default the whole schema this validator was made for)."""
         self._answers.clear()
-        yield from self._errors(value, self.root if schema is None else schema, path)
+        self._following.clear()
+        self._scope = ()
+        try:
+            yield from self._errors(value, self.root if schema is None else schema, path)
+        except RecursionError:
+            raise ValueError("the value is nested too deeply to be checked") from None
 
     def ok(self, value: Any, schema: Any = None) -> bool:
         return next(self.errors(value, schema), None) is None
 
     def _accepts(self, value: Any, schema: Any) -> bool:
         """Like ``ok``, but asks only once: nested options would otherwise take exponential time."""
-        key = (id(value), id(schema))
+        scope = self._scope
+        key = (id(value), id(schema), scope)
         if key not in self._answers:
-            answer = next(self._errors(value, schema, ""), None) is None
+            errors = self._errors(value, schema, "")
+            answer = next(errors, None) is None
+            errors.close()
+            self._scope = scope
             self._answers[key] = (answer, value, schema)  # holding both keeps their ids from being used again
         return self._answers[key][0]
 
-    def _errors(self, value: Any, schema: Any, path: str) -> Iterator[Error]:
+    def _errors(self, value: Any, schema: Any, path: str) -> Generator[Error, None, None]:
         if schema is True or schema == {}:
             return
         if schema is False:
             yield Error(path, "no value is allowed here", "false")
             return
-        if "$ref" in schema:
-            yield from self._follow(schema["$ref"], value, path)
+        before = self._enter(schema)
+        for ref, target in self._targets(schema):
+            yield from self._follow(ref, target, value, path)
+        if not self.references.alone(schema):
+            yield from self._keywords(value, schema, path)
+        self._scope = before
+
+    def _keywords(self, value: Any, schema: Mapping[str, Any], path: str) -> Iterator[Error]:
         if "type" in schema:
             types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
-            if not any(_type_ok(t, value) for t in types):
+            if isinstance(value, float) and self.references.place(schema).draft == 4:
+                fits = _type_ok("number", value) and "number" in types  # there 1.0 is a number, but no integer
+            else:
+                fits = any(_type_ok(t, value) for t in types)
+            if not fits:
                 yield Error(path, f"expected {' or '.join(types)}, got {type(value).__name__}", "type")
                 return
         if "enum" in schema and not any(equal(value, option) for option in schema["enum"]):
@@ -221,7 +236,7 @@ class Validator:
                 wanted = f"at least {low}" + (f" and at most {high}" if high is not None else "")
                 yield Error(path, f"{found} item(s) match contains, expected {wanted}", "contains")
         if "unevaluatedItems" in schema:
-            done = self._evaluated_items(value, {**schema, "unevaluatedItems": None})
+            done = self._evaluated_items(value, schema, but="unevaluatedItems")
             for index in sorted(set(range(len(value))) - done):
                 yield from self._unevaluated(value[index], schema["unevaluatedItems"], f"{path}[{index}]", "unevaluatedItems")
 
@@ -265,7 +280,7 @@ class Validator:
                 elif isinstance(extra, dict):
                     yield from self._errors(item, extra, child)
         if "unevaluatedProperties" in schema:
-            done = self._evaluated_names(value, {**schema, "unevaluatedProperties": None})
+            done = self._evaluated_names(value, schema, but="unevaluatedProperties")
             for name in [n for n in value if n not in done]:
                 yield from self._unevaluated(value[name], schema["unevaluatedProperties"], f"{path}.{name}",
                                              "unevaluatedProperties")
@@ -278,33 +293,45 @@ class Validator:
 
     def _applied(self, value: Any, schema: Mapping[str, Any]) -> Iterator[Mapping[str, Any]]:
         """The subschemas that apply to the same value and accept it."""
-        subs = [self.resolve(schema["$ref"])] if "$ref" in schema else []
-        subs += schema.get("allOf", [])
-        subs += [sub for key in ("anyOf", "oneOf") for sub in schema.get(key, []) if self._accepts(value, sub)]
-        if "if" in schema:
-            chosen = "then" if self._accepts(value, schema["if"]) else "else"
-            subs += [schema[key] for key in (("if", chosen) if chosen == "then" else (chosen,)) if key in schema]
-        if isinstance(value, dict):
-            dependent = {**schema.get("dependencies", {}), **schema.get("dependentSchemas", {})}
-            subs += [sub for name, sub in dependent.items() if name in value]
+        subs = [target for _, target in self._targets(schema)]
+        if not self.references.alone(schema):
+            subs += schema.get("allOf", [])
+            subs += [sub for key in ("anyOf", "oneOf") for sub in schema.get(key, []) if self._accepts(value, sub)]
+            if "if" in schema:
+                chosen = "then" if self._accepts(value, schema["if"]) else "else"
+                subs += [schema[key] for key in (("if", chosen) if chosen == "then" else (chosen,)) if key in schema]
+            if isinstance(value, dict):
+                dependent = {**schema.get("dependencies", {}), **schema.get("dependentSchemas", {})}
+                subs += [sub for name, sub in dependent.items() if name in value]
         yield from (sub for sub in subs if isinstance(sub, Mapping))
 
-    def _evaluated_names(self, value: dict[str, Any], schema: Mapping[str, Any]) -> set[str]:
-        if isinstance(schema.get("additionalProperties"), (dict, bool)) or \
-                isinstance(schema.get("unevaluatedProperties"), (dict, bool)):
+    def _evaluated_names(self, value: dict[str, Any], schema: Mapping[str, Any], but: str = "") -> set[str]:
+        """The properties that ``schema`` covers, not counting the keyword ``but``."""
+        own = {} if self.references.alone(schema) else schema
+        if any(key in own and key != but for key in ("additionalProperties", "unevaluatedProperties")):
             return set(value)
-        names = set(value) & set(schema.get("properties", {}))
-        names |= {n for n in value for p in schema.get("patternProperties", {}) if compile_pattern(p).search(n)}
-        return names.union(*(self._evaluated_names(value, sub) for sub in self._applied(value, schema)))
+        names = set(value) & set(own.get("properties", {}))
+        names |= {n for n in value for p in own.get("patternProperties", {}) if compile_pattern(p).search(n)}
+        before = self._enter(schema)
+        for sub in self._applied(value, schema):
+            names |= self._evaluated_names(value, sub)
+        self._scope = before
+        return names
 
-    def _evaluated_items(self, value: list[Any], schema: Mapping[str, Any]) -> set[int]:
-        prefix, items = _array_parts(schema)
-        if items is not None or isinstance(schema.get("unevaluatedItems"), (dict, bool)):
+    def _evaluated_items(self, value: list[Any], schema: Mapping[str, Any], but: str = "") -> set[int]:
+        """The items that ``schema`` covers, not counting the keyword ``but``."""
+        own = {} if self.references.alone(schema) else schema
+        prefix, items = _array_parts(own)
+        if items is not None or ("unevaluatedItems" in own and but != "unevaluatedItems"):
             return set(range(len(value)))
         done = set(range(min(len(prefix), len(value))))
-        if "contains" in schema:
-            done |= {i for i, item in enumerate(value) if self._accepts(item, schema["contains"])}
-        return done.union(*(self._evaluated_items(value, sub) for sub in self._applied(value, schema)))
+        if "contains" in own:
+            done |= {i for i, item in enumerate(value) if self._accepts(item, own["contains"])}
+        before = self._enter(schema)
+        for sub in self._applied(value, schema):
+            done |= self._evaluated_items(value, sub)
+        self._scope = before
+        return done
 
 
 def _array_parts(schema: Mapping[str, Any]) -> tuple[list[Any], Any]:
