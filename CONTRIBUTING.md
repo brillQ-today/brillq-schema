@@ -58,8 +58,12 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 |---|---|
 | [`adapt.py`](src/brillq_schema/adapt.py) | Adapting one JSON Schema to the rules of each model provider |
 | [`cli.py`](src/brillq_schema/cli.py) | Command line interface |
-| [`validate.py`](src/brillq_schema/validate.py) | A JSON Schema validator (draft 2020-12 core and validation vocabularies), standard library only |
+| [`formats.py`](src/brillq_schema/formats.py) | The formats that JSON Schema names, each checked by the grammar of its own standard |
+| [`patterns.py`](src/brillq_schema/patterns.py) | The regular expressions of JSON Schema (the ECMAScript dialect with Unicode) as Python ones |
+| [`references.py`](src/brillq_schema/references.py) | Where the references of a schema lead: base URIs, anchors, pointers and dynamic anchors |
+| [`validate.py`](src/brillq_schema/validate.py) | A JSON Schema validator (draft 2020-12 core, validation and format vocabularies), standard library only |
 | [`visual.py`](src/brillq_schema/visual.py) | The picture and the report of one schema at every provider: which constraint holds, and which one travels as words |
+| [`validation/`](validation) | measurements on data made by others |
 | [`skills/`](skills) | the skill that teaches coding agents to use the library |
 | [`tests/`](tests) | the tests; `test_console.py` and `test_report.py` are the same in every brillQ library |
 | `_console.py`, `_stage.py` | terminal output and drawing, the same files in all ten brillQ libraries: please open an issue before you change them |

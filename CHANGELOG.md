@@ -8,7 +8,7 @@ First public release.
 - Unsupported keywords written into descriptions as instructions; changes and problems listed with paths.
 - OpenAI limit checks; map to key and value list conversion; root wrapping; reference inlining for Gemini.
 - Restoring answers to the original shape and validating them against the original schema.
-- JSON Schema 2020-12 validator without dependencies.
+- JSON Schema validator without dependencies: draft 2020-12, the rules of drafts 4, 6, 7 and 2019-09, and all 19 formats.
 - Tool definitions for each provider with `as_tool`.
 - `brillq-schema adapt`, `check` and `validate` commands.
 - Agent Skill in `skills/brillq-schema`.

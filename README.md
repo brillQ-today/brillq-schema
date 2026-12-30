@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://github.com/brillQ824/brillq-schema/actions/workflows/ci.yml"><img alt="Status of the tests on Linux, macOS and Windows" src="https://img.shields.io/github/actions/workflow/status/brillQ824/brillq-schema/ci.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=tests%20on%20Linux%20%C2%B7%20macOS%20%C2%B7%20Windows"></a>
   <a href="https://github.com/brillQ824/brillq-schema/tree/coverage"><img alt="Share of the code that the tests run" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FbrillQ824%2Fbrillq-schema%2Fcoverage%2Fbadge.json&style=flat-square&labelColor=2A2F35"></a>
+  <a href="validation/README.md"><img alt="Status of the measurement on data made by others" src="https://img.shields.io/github/actions/workflow/status/brillQ824/brillq-schema/validation.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=measured%20on%20data%20of%20others"></a>
   <br>
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-C9971C?style=flat-square&labelColor=2A2F35&logo=python&logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-C9971C?style=flat-square&labelColor=2A2F35">
@@ -23,6 +24,7 @@
   <a href="#-quick-start">Quick start</a> ·
   <a href="#-every-result-is-a-picture">Pictures and reports</a> ·
   <a href="#-side-by-side">Side by side</a> ·
+  <a href="#-measured-on-data-made-by-others">Measured</a> ·
   <a href="#-usage">Usage</a> ·
   <a href="#-the-brillq-family">The brillQ family</a>
 </p>
@@ -83,6 +85,23 @@ brillq-schema demo --report demo.html
 | Turns the answer back into the original shape | — | code per provider | ✅ |
 | Validates the answer against the full schema | — | another library | ✅ |
 
+## 📏 Measured on data made by others
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
+    <img src="docs/measured-light.svg" alt="At least 74 of 100 real schemas keep every answer right, with each of the three providers. Every answer right with OpenAI (4,902 real schemas and their marked answers): adapted by brillQ Schema 74.3%, the provider&#x27;s SDK and jsonschema 53.9%. With Anthropic (4,902 real schemas and their marked answers): adapted by brillQ Schema 75.2%, the provider&#x27;s SDK and jsonschema 60.2%. With Gemini (4,902 real schemas and their marked answers): adapted by brillQ Schema 78.8%, the provider&#x27;s SDK and jsonschema 32.3%. Not possible: schemas that a provider cannot express, such as objects with arbitrary properties. The tool says so before anything is sent." width="100%">
+  </picture>
+</p>
+
+[MaskBench](https://github.com/guidance-ai/jsonschemabench) is a public collection of 11,306 real schemas with answers marked valid or invalid. brillQ Schema adapted one half of them. The other half served to find mistakes in the library. A schema counts only if the provider's own SDK takes it as it is, every valid answer comes back whole, and no invalid one gets through.
+
+- **About three of four real schemas keep every answer right**, with each of the three providers. The official SDKs, with [jsonschema](https://github.com/python-jsonschema/jsonschema) checking every answer, reach 32.3% to 60.2%.
+- **No invalid answer was handed on**, in 25,203 trials. The validator follows the standard: 1,335 of the 1,383 required tests of the [official test suite](https://github.com/json-schema-org/JSON-Schema-Test-Suite) right, 46 refused with an error, 2 wrong, and all 849 tests of the formats right.
+- **What it cannot do** is express what a provider has no form for, such as an object with arbitrary properties. That rules out about a quarter of the real schemas, and `adapt` names the place and the reason. No provider and no model was called for this measurement. More in [validation/README.md](validation/README.md).
+
+brillQ ran the measurement; the data and the labels are the work of others. [GitHub repeats it](https://github.com/brillQ824/brillq-schema/actions/workflows/validation.yml) after every change of the code, and so can you: `python validation/run.py --check`. If you try the library on data of your own, [tell us what came out](https://github.com/brillQ824/brillq-schema/issues/new?template=2-measurement.yml), good or bad.
+
 ## 💡 In plain words
 
 Structured outputs and strict tool calling promise that a model's answer fits your JSON Schema. But each provider accepts a different part of JSON Schema: one wants every property required, another drops numeric limits and patterns, a third has no references and no null type. A schema that works with one provider fails with the next, or is quietly weakened, and nobody notices until a wrong answer gets through.
@@ -95,7 +114,7 @@ Use it whenever the same structured output or tool must work with more than one 
 
 What it does with each schema and each answer:
 
-- 🧩 **Adapted schema** that the provider accepts: optional properties become required and nullable for OpenAI, maps become key and value lists where `additionalProperties` must be false, `oneOf` becomes `anyOf`, `allOf` is merged, references are inlined for Gemini, null types become `nullable`.
+- 🧩 **Adapted schema** that the provider accepts: optional properties become required and nullable for OpenAI, maps become lists of key and value pairs, `oneOf` becomes `anyOf`, `allOf` is merged, references are inlined for Gemini, null types become `nullable`.
 - 📝 **Constraints moved, not deleted:** every keyword a provider does not accept is written into the property description as a plain instruction ("Constraints: at least 1; at most 100.").
 - ↩️ **Answer restored:** nulls that only stood for omitted properties are removed, key and value lists turn back into objects, a wrapped root is unwrapped.
 - ✅ **Answer validated** against the original schema with a built-in JSON Schema validator, so the constraints the provider could not enforce are still enforced.
@@ -154,9 +173,10 @@ anthropic: 5 change(s), ok
   - /properties/quantity: maximum described
   - /properties/tags: uniqueItems described
   - /properties/attributes: additionalProperties converted (map became a list of key and value pairs)
-gemini: 2 change(s), ok
+gemini: 3 change(s), ok
   - /properties/website: format described (uri)
   - /properties/tags: uniqueItems described
+  - /properties/attributes: additionalProperties converted (map became a list of key and value pairs)
 ```
 
 ## 📏 Provider rules (December 2026)
@@ -165,21 +185,24 @@ gemini: 2 change(s), ok
 |---|---|---|---|
 | root | object only (other roots are wrapped) | any | any |
 | optional properties | must be required and nullable | allowed | allowed |
-| `additionalProperties` | false only | false only | allowed |
-| `$ref`, `$defs`, recursion | yes | yes | inlined, no recursion |
+| `additionalProperties` | false only | false only | no such field |
+| object with arbitrary properties | no | no | no |
+| value of any type | no | no | no |
+| array with items of any type | no | yes | no |
+| `$ref`, `$defs`, recursion | yes | yes, no recursion | inlined, no recursion |
 | `anyOf` / `oneOf` / `allOf` | anyOf only | anyOf and allOf | anyOf only |
-| string length, `pattern` | yes | described | yes |
+| string length, `pattern` | yes, patterns without looking around or back | described | yes, patterns without looking around or back |
 | `format` | date-time, time, date, duration, email, hostname, ipv4, ipv6, uuid | the same plus uri | date-time |
 | numeric bounds | all, with `multipleOf` | described | minimum and maximum |
 | array size | minItems, maxItems | minItems 0 or 1 | minItems, maxItems |
-| `enum` | any simple values | any simple values | strings only |
+| `enum` | any simple values | any simple values, without a type next to them | strings only |
 | null | `"type": [..., "null"]` | `"type": [..., "null"]` | `nullable: true` |
 
-Sources: the OpenAI structured outputs guide (supported schemas and limits), the schema transformation in the official Anthropic Python SDK, and the `Schema` type and schema processing in the official Google Gen AI SDK. Providers change these rules; the tables in `adapt.py` are the place to update.
+Sources: the OpenAI structured outputs guide and SDK, the structured outputs documentation and Python SDK of Anthropic, and the definition of `Schema` in the Gemini API with its processing in the Google Gen AI SDK. Providers change these rules; the tables in `adapt.py` are the place to update.
 
 ## ✅ The validator
 
-`validate(instance, schema)` covers the JSON Schema 2020-12 keywords used in practice: types, `enum`, `const`, string length, `pattern` and common formats, numeric bounds and `multipleOf`, array size, `uniqueItems`, `prefixItems`, `contains`, required and additional properties, `patternProperties`, `propertyNames`, `dependentRequired`, `dependentSchemas`, `unevaluatedProperties`, `unevaluatedItems`, `anyOf`, `oneOf`, `allOf`, `not`, `if`, `then`, `else` and local `$ref`. Each error has a path and a short message that can be sent back to the model.
+`validate(instance, schema)` checks the keywords of JSON Schema 2020-12 (all but `$vocabulary`) and all 19 formats, each by the grammar of its own standard. It follows `$ref`, `$dynamicRef`, `$anchor` and `$id` inside the document. A `$schema` that names draft 4, 6, 7 or 2019-09 brings back the rules of that draft. Patterns are read the way ECMAScript reads them. Each error has a path and a short message that can be sent back to the model. A schema that cannot be checked raises `ValueError`.
 
 ## 🤖 Agent Skill
 
@@ -187,9 +210,12 @@ Sources: the OpenAI structured outputs guide (supported schemas and limits), the
 
 ## ⚠️ Limitations
 
-- Only local references (`#/...`) are resolved.
-- A recursive schema cannot be sent to Gemini; `adapt` reports it as a problem.
-- An object with arbitrary properties cannot be sent to OpenAI or Anthropic, nor a value of any type to OpenAI; `adapt` reports them as problems. Next to named properties, extra ones are closed off, and `changes` says so.
+- References to other documents are refused with an error; nothing is downloaded.
+- A recursive schema cannot be sent to Anthropic or Gemini. A value of any type or an object with arbitrary properties can be sent to none of the three, an array with items of any type only to Anthropic. `adapt` reports each as a problem.
+- Objects are closed: a property that the schema does not name cannot be given. `changes` says so where the schema explicitly allows extra properties.
+- The shape that OpenAI requires has one null for "null" and "left out". Where a property allows both, null is kept, unless only leaving it out is valid.
+- Formats follow their standards to the letter: a `time` without an offset, such as `14:30:00`, is reported.
+- Gemini means the field `responseSchema`; `responseJsonSchema` is not covered.
 - An empty list from the model can stand for an empty list or an empty map when a property allows both; the first option that fits is used.
 - Constraints moved into descriptions are requests to the model, not guarantees; `validate` is what enforces them.
 
@@ -217,6 +243,7 @@ Ten small tools for people who build with AI agents. Each works on its own, has 
 | **Tests** | [run on GitHub](https://github.com/brillQ824/brillq-schema/actions/workflows/ci.yml) after every change and every week: Linux with Python 3.10 to 3.15, Windows and macOS with Python 3.13, together with checks of types and style |
 | **The family** | [one agent that uses all ten](https://github.com/brillQ824/brillQ/tree/main/integration): after every push this library [runs together with the nine others](https://github.com/brillQ824/brillq-schema/actions/workflows/family.yml) |
 | **Coverage** | [a public page](https://github.com/brillQ824/brillq-schema/tree/coverage) shows for every file which lines and branches the tests run |
+| **Validation** | [validation/](validation/README.md): the library measured on data and labels made by others, with what it misses; [repeated on GitHub](https://github.com/brillQ824/brillq-schema/actions/workflows/validation.yml) after every change of the code |
 | **Security** | [SECURITY.md](SECURITY.md): what the library touches, its known limits, and how to report a vulnerability |
 | **Contributions** | [CONTRIBUTING.md](CONTRIBUTING.md): where to start, how to set up, and what we look for |
 | **Citation** | [CITATION.cff](CITATION.cff), also behind "Cite this repository" on GitHub |

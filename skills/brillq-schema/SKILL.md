@@ -14,7 +14,7 @@ compatibility: Requires Python 3.10+ and the brillq-schema package (pip install 
    ```bash
    brillq-schema check schema.json
    ```
-   Fix anything listed as a problem (for example recursion for Gemini) before going further.
+   Fix anything listed as a problem (for example recursion for Anthropic or Gemini) before going further.
 3. In code, send the adapted schema:
    ```python
    from brillq_schema import adapt
