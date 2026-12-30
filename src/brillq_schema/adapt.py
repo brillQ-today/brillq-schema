@@ -847,6 +847,9 @@ class _Adapter:
                raw: dict[str, Any]) -> dict[str, Any]:
         properties = node.get("properties", {})
         extra = node.pop("additionalProperties", None)
+        if node.get("type") is None:
+            node["type"] = "object"
+            self.note(path, "type", "added", "only an object is allowed, because the schema lists properties")
         if isinstance(extra, dict) and extra and not properties:
             return self.key_value_list(node, extra, path, hints, required)
         if "properties" not in node and extra is not False:
@@ -874,9 +877,6 @@ class _Adapter:
             node["required"] = list(properties)
         if self.provider == "gemini" and len(properties) > 1 and "propertyOrdering" not in node:
             node["propertyOrdering"] = list(properties)
-        if node.get("type") is None:
-            node["type"] = "object"
-            self.note(path, "type", "added", "only an object is allowed, because the schema lists properties")
         return node
 
     def key_value_list(self, node: dict[str, Any], values: Any, path: str, hints: list[str],

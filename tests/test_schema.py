@@ -394,6 +394,14 @@ def test_an_optional_property_that_nothing_can_satisfy_is_never_given():
         assert adapted.parse('{"b": 1}') == ({"b": 1}, [])
 
 
+def test_an_untyped_map_is_noted_as_an_object():
+    schema = obj({"m": {"properties": {"a": False}, "additionalProperties": {"type": "string"}}}, required=["m"])
+    for provider in ("openai", "anthropic", "gemini"):
+        adapted = adapt(schema, provider)
+        assert adapted.ok and adapted.schema["properties"]["m"]["type"] == "array"
+        assert any(change.path == "/properties/m" and "only an object is allowed" in change.detail for change in adapted.changes)
+
+
 def test_keywords_that_older_drafts_ignore_next_to_a_reference_are_noted():
     schema = obj({"a": {"$ref": "#/definitions/P", "properties": {"n": {"type": "string"}}, "title": "A"}},
                  definitions={"P": obj({"m": {"type": "integer"}})})
