@@ -9,13 +9,19 @@ from pathlib import Path
 
 from . import __version__
 from ._console import echo, run_cli
-from .adapt import PROVIDERS, adapt, as_tool
+from .adapt import PROVIDERS, adapt, as_tool, load_schema
 from .validate import validate
 
 
 def _load(path: str) -> object:
-    text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
-    return json.loads(text)
+    """JSON from a file or stdin, as UTF-8 (with or without a byte order mark), UTF-16 or UTF-32."""
+    data = getattr(sys.stdin, "buffer", sys.stdin).read() if path == "-" else Path(path).read_bytes()
+    return json.loads(data)
+
+
+def _dump(data: object) -> str:
+    """JSON text that stays intact when the output, for example a Windows code page, cannot show every character."""
+    return json.dumps(data, indent=2, ensure_ascii="utf" not in (getattr(sys.stdout, "encoding", None) or "").lower())
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -50,10 +56,10 @@ def _main(argv: list[str] | None = None) -> int:
             schema = _load(args.schema)
             if args.tool:
                 tool, adapted = as_tool(args.tool, args.description, schema, args.provider)
-                echo(json.dumps(tool, indent=2, ensure_ascii=False))
+                echo(_dump(tool))
             else:
                 adapted = adapt(schema, args.provider)
-                echo(json.dumps(adapted.schema, indent=2, ensure_ascii=False))
+                echo(_dump(adapted.schema))
             for change in adapted.changes:
                 echo(f"changed {change}", file=sys.stderr)
             for problem in adapted.problems:
@@ -67,7 +73,7 @@ def _main(argv: list[str] | None = None) -> int:
                 adapted = adapt(schema, provider)
                 report[provider] = {"changes": [str(c) for c in adapted.changes], "problems": adapted.problems}
             if args.json:
-                echo(json.dumps(report, indent=2))
+                echo(_dump(report))
             else:
                 for provider, data in report.items():
                     status = "ok" if not data["problems"] else "PROBLEMS"
@@ -84,10 +90,10 @@ def _main(argv: list[str] | None = None) -> int:
             answer = adapted.restore(answer)
             errors = adapted.validate(answer, restored=True)
         else:
-            errors = validate(answer, schema)  # type: ignore[arg-type]
+            errors = validate(answer, load_schema(schema))
         if not errors:
             echo("valid")
-            echo(json.dumps(answer, indent=2, ensure_ascii=False))
+            echo(_dump(answer))
             return 0
         for error in errors:
             echo(f"invalid: {error}")

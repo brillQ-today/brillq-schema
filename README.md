@@ -135,7 +135,7 @@ Sources: the OpenAI structured outputs guide (supported schemas and limits), the
 
 ## ✅ The validator
 
-`validate(instance, schema)` covers the JSON Schema 2020-12 keywords used in practice: types, `enum`, `const`, string length, `pattern` and common formats, numeric bounds and `multipleOf`, array size, `uniqueItems`, `prefixItems`, `contains`, required and additional properties, `patternProperties`, `propertyNames`, `dependentRequired`, `anyOf`, `oneOf`, `allOf`, `not`, `if`, `then`, `else` and local `$ref`. Each error has a path and a short message that can be sent back to the model.
+`validate(instance, schema)` covers the JSON Schema 2020-12 keywords used in practice: types, `enum`, `const`, string length, `pattern` and common formats, numeric bounds and `multipleOf`, array size, `uniqueItems`, `prefixItems`, `contains`, required and additional properties, `patternProperties`, `propertyNames`, `dependentRequired`, `dependentSchemas`, `unevaluatedProperties`, `unevaluatedItems`, `anyOf`, `oneOf`, `allOf`, `not`, `if`, `then`, `else` and local `$ref`. Each error has a path and a short message that can be sent back to the model.
 
 ## 🤖 Agent Skill
 
@@ -145,6 +145,8 @@ Sources: the OpenAI structured outputs guide (supported schemas and limits), the
 
 - Only local references (`#/...`) are resolved.
 - A recursive schema cannot be sent to Gemini; `adapt` reports it as a problem.
+- An object with arbitrary properties cannot be sent to OpenAI or Anthropic, nor a value of any type to OpenAI; `adapt` reports them as problems. Next to named properties, extra ones are closed off, and `changes` says so.
+- An empty list from the model can stand for an empty list or an empty map when a property allows both; the first option that fits is used.
 - Constraints moved into descriptions are requests to the model, not guarantees; `validate` is what enforces them.
 
 ## 📄 Licence
