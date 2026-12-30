@@ -1,0 +1,2298 @@
+{
+ "measured": "2026-12-30",
+ "half": "held-out",
+ "sources": [
+  {
+   "name": "JSON-Schema-Test-Suite",
+   "url": "https://github.com/json-schema-org/JSON-Schema-Test-Suite",
+   "commit": "e050c44b63a01999cc42380509f89b8c7f7e96cf",
+   "licence": "MIT",
+   "what": "conformance tests of the JSON Schema project"
+  },
+  {
+   "name": "MaskBench",
+   "url": "https://github.com/guidance-ai/jsonschemabench",
+   "commit": "9a94995b9279ae3af3aed4b2629172790b968d14",
+   "licence": "none stated in the repository",
+   "what": "11,306 real schemas with instances marked valid or invalid (JSONSchemaBench, arXiv 2501.10868)"
+  }
+ ],
+ "tools": {
+  "jsonschema": "4.26.0",
+  "openai": "3.76.1",
+  "pydantic-ai-slim": "2.85.0",
+  "anthropic": "2.25.0",
+  "google-genai": "3.12.0"
+ },
+ "figures": {
+  "conformance": {
+   "groups": {
+    "required": {
+     "tests": 1383,
+     "brillq-schema": {
+      "right": 1335,
+      "no verdict": 46,
+      "wrong": 2
+     },
+     "jsonschema": {
+      "right": 1373,
+      "wrong": 4,
+      "no verdict": 6
+     }
+    },
+    "formats": {
+     "tests": 849,
+     "brillq-schema": {
+      "right": 849
+     },
+     "jsonschema": {
+      "right": 680,
+      "wrong": 169
+     }
+    },
+    "optional": {
+     "tests": 185,
+     "brillq-schema": {
+      "right": 174,
+      "wrong": 9,
+      "no verdict": 2
+     },
+     "jsonschema": {
+      "right": 126,
+      "wrong": 41,
+      "no verdict": 18
+     }
+    },
+    "draft 2019-09": {
+     "tests": 2164,
+     "brillq-schema": {
+      "right": 2129,
+      "no verdict": 33,
+      "wrong": 2
+     },
+     "jsonschema": {
+      "right": 2021,
+      "wrong": 142,
+      "no verdict": 1
+     }
+    },
+    "draft 7": {
+     "tests": 1762,
+     "brillq-schema": {
+      "right": 1729,
+      "no verdict": 33
+     },
+     "jsonschema": {
+      "right": 1636,
+      "wrong": 126
+     }
+    },
+    "draft 6": {
+     "tests": 1297,
+     "brillq-schema": {
+      "right": 1264,
+      "no verdict": 33
+     },
+     "jsonschema": {
+      "right": 1236,
+      "wrong": 61
+     }
+    },
+    "draft 4": {
+     "tests": 964,
+     "brillq-schema": {
+      "right": 933,
+      "no verdict": 31
+     },
+     "jsonschema": {
+      "right": 927,
+      "wrong": 37
+     }
+    }
+   },
+   "files": {
+    "required: additionalProperties.json": {
+     "tests": 24,
+     "brillq-schema": {
+      "right": 24
+     },
+     "jsonschema": {
+      "right": 24
+     }
+    },
+    "required: allOf.json": {
+     "tests": 30,
+     "brillq-schema": {
+      "right": 30
+     },
+     "jsonschema": {
+      "right": 30
+     }
+    },
+    "required: anchor.json": {
+     "tests": 18,
+     "brillq-schema": {
+      "right": 12,
+      "no verdict": 6
+     },
+     "jsonschema": {
+      "right": 18
+     }
+    },
+    "required: anyOf.json": {
+     "tests": 18,
+     "brillq-schema": {
+      "right": 18
+     },
+     "jsonschema": {
+      "right": 18
+     }
+    },
+    "required: boolean_schema.json": {
+     "tests": 18,
+     "brillq-schema": {
+      "right": 18
+     },
+     "jsonschema": {
+      "right": 18
+     }
+    },
+    "required: const.json": {
+     "tests": 56,
+     "brillq-schema": {
+      "right": 56
+     },
+     "jsonschema": {
+      "right": 56
+     }
+    },
+    "required: contains.json": {
+     "tests": 76,
+     "brillq-schema": {
+      "right": 76
+     },
+     "jsonschema": {
+      "right": 76
+     }
+    },
+    "required: content.json": {
+     "tests": 18,
+     "brillq-schema": {
+      "right": 18
+     },
+     "jsonschema": {
+      "right": 18
+     }
+    },
+    "required: default.json": {
+     "tests": 7,
+     "brillq-schema": {
+      "right": 7
+     },
+     "jsonschema": {
+      "right": 7
+     }
+    },
+    "required: dependentRequired.json": {
+     "tests": 30,
+     "brillq-schema": {
+      "right": 30
+     },
+     "jsonschema": {
+      "right": 30
+     }
+    },
+    "required: dependentSchemas.json": {
+     "tests": 22,
+     "brillq-schema": {
+      "right": 22
+     },
+     "jsonschema": {
+      "right": 22
+     }
+    },
+    "required: dynamicRef.json": {
+     "tests": 48,
+     "brillq-schema": {
+      "right": 35,
+      "no verdict": 13
+     },
+     "jsonschema": {
+      "right": 46,
+      "wrong": 2
+     }
+    },
+    "required: enum.json": {
+     "tests": 59,
+     "brillq-schema": {
+      "right": 59
+     },
+     "jsonschema": {
+      "right": 59
+     }
+    },
+    "required: format-date-time.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-date-time.json": {
+     "tests": 44,
+     "brillq-schema": {
+      "right": 44
+     },
+     "jsonschema": {
+      "right": 41,
+      "wrong": 3
+     }
+    },
+    "required: format-date.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-date.json": {
+     "tests": 76,
+     "brillq-schema": {
+      "right": 76
+     },
+     "jsonschema": {
+      "right": 76
+     }
+    },
+    "required: format-duration.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-duration.json": {
+     "tests": 45,
+     "brillq-schema": {
+      "right": 45
+     },
+     "jsonschema": {
+      "right": 35,
+      "wrong": 10
+     }
+    },
+    "required: format-email.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-email.json": {
+     "tests": 65,
+     "brillq-schema": {
+      "right": 65
+     },
+     "jsonschema": {
+      "right": 24,
+      "wrong": 41
+     }
+    },
+    "required: format-hostname.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-hostname.json": {
+     "tests": 61,
+     "brillq-schema": {
+      "right": 61
+     },
+     "jsonschema": {
+      "right": 35,
+      "wrong": 26
+     }
+    },
+    "required: format-idn-email.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-idn-email.json": {
+     "tests": 41,
+     "brillq-schema": {
+      "right": 41
+     },
+     "jsonschema": {
+      "right": 18,
+      "wrong": 23
+     }
+    },
+    "required: format-idn-hostname.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-idn-hostname.json": {
+     "tests": 96,
+     "brillq-schema": {
+      "right": 96
+     },
+     "jsonschema": {
+      "right": 87,
+      "wrong": 9
+     }
+    },
+    "required: format-ipv4.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-ipv4.json": {
+     "tests": 35,
+     "brillq-schema": {
+      "right": 35
+     },
+     "jsonschema": {
+      "right": 35
+     }
+    },
+    "required: format-ipv6.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-ipv6.json": {
+     "tests": 45,
+     "brillq-schema": {
+      "right": 45
+     },
+     "jsonschema": {
+      "right": 45
+     }
+    },
+    "required: format-iri-reference.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-iri-reference.json": {
+     "tests": 20,
+     "brillq-schema": {
+      "right": 20
+     },
+     "jsonschema": {
+      "right": 17,
+      "wrong": 3
+     }
+    },
+    "required: format-iri.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-iri.json": {
+     "tests": 31,
+     "brillq-schema": {
+      "right": 31
+     },
+     "jsonschema": {
+      "right": 27,
+      "wrong": 4
+     }
+    },
+    "required: format-json-pointer.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-json-pointer.json": {
+     "tests": 40,
+     "brillq-schema": {
+      "right": 40
+     },
+     "jsonschema": {
+      "right": 40
+     }
+    },
+    "required: format-regex.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-regex.json": {
+     "tests": 12,
+     "brillq-schema": {
+      "right": 12
+     },
+     "jsonschema": {
+      "right": 12
+     }
+    },
+    "required: format-relative-json-pointer.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-relative-json-pointer.json": {
+     "tests": 29,
+     "brillq-schema": {
+      "right": 29
+     },
+     "jsonschema": {
+      "right": 27,
+      "wrong": 2
+     }
+    },
+    "required: format-time.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-time.json": {
+     "tests": 36,
+     "brillq-schema": {
+      "right": 36
+     },
+     "jsonschema": {
+      "right": 35,
+      "wrong": 1
+     }
+    },
+    "required: format-unknown.json": {
+     "tests": 7,
+     "brillq-schema": {
+      "right": 7
+     },
+     "jsonschema": {
+      "right": 7
+     }
+    },
+    "required: format-uri-reference.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-uri-reference.json": {
+     "tests": 25,
+     "brillq-schema": {
+      "right": 25
+     },
+     "jsonschema": {
+      "right": 23,
+      "wrong": 2
+     }
+    },
+    "required: format-uri-template.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-uri-template.json": {
+     "tests": 52,
+     "brillq-schema": {
+      "right": 52
+     },
+     "jsonschema": {
+      "right": 30,
+      "wrong": 22
+     }
+    },
+    "required: format-uri.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-uri.json": {
+     "tests": 47,
+     "brillq-schema": {
+      "right": 47
+     },
+     "jsonschema": {
+      "right": 45,
+      "wrong": 2
+     }
+    },
+    "required: format-uuid.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "formats: format-uuid.json": {
+     "tests": 23,
+     "brillq-schema": {
+      "right": 23
+     },
+     "jsonschema": {
+      "right": 20,
+      "wrong": 3
+     }
+    },
+    "required: id.json": {
+     "tests": 66,
+     "brillq-schema": {
+      "no verdict": 14,
+      "right": 52
+     },
+     "jsonschema": {
+      "right": 66
+     }
+    },
+    "required: if-then-else.json": {
+     "tests": 30,
+     "brillq-schema": {
+      "right": 30
+     },
+     "jsonschema": {
+      "right": 30
+     }
+    },
+    "required: infinite-loop-detection.json": {
+     "tests": 2,
+     "brillq-schema": {
+      "right": 2
+     },
+     "jsonschema": {
+      "right": 2
+     }
+    },
+    "required: items.json": {
+     "tests": 40,
+     "brillq-schema": {
+      "right": 40
+     },
+     "jsonschema": {
+      "right": 40
+     }
+    },
+    "required: maxItems.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "required: maxLength.json": {
+     "tests": 7,
+     "brillq-schema": {
+      "right": 7
+     },
+     "jsonschema": {
+      "right": 7
+     }
+    },
+    "required: maxProperties.json": {
+     "tests": 10,
+     "brillq-schema": {
+      "right": 10
+     },
+     "jsonschema": {
+      "right": 10
+     }
+    },
+    "required: maximum.json": {
+     "tests": 14,
+     "brillq-schema": {
+      "right": 14
+     },
+     "jsonschema": {
+      "right": 14
+     }
+    },
+    "required: minItems.json": {
+     "tests": 6,
+     "brillq-schema": {
+      "right": 6
+     },
+     "jsonschema": {
+      "right": 6
+     }
+    },
+    "required: minLength.json": {
+     "tests": 7,
+     "brillq-schema": {
+      "right": 7
+     },
+     "jsonschema": {
+      "right": 7
+     }
+    },
+    "required: minProperties.json": {
+     "tests": 10,
+     "brillq-schema": {
+      "right": 10
+     },
+     "jsonschema": {
+      "right": 10
+     }
+    },
+    "required: minimum.json": {
+     "tests": 15,
+     "brillq-schema": {
+      "right": 15
+     },
+     "jsonschema": {
+      "right": 15
+     }
+    },
+    "required: multipleOf.json": {
+     "tests": 16,
+     "brillq-schema": {
+      "right": 16
+     },
+     "jsonschema": {
+      "right": 16
+     }
+    },
+    "required: not.json": {
+     "tests": 40,
+     "brillq-schema": {
+      "right": 40
+     },
+     "jsonschema": {
+      "right": 40
+     }
+    },
+    "required: oneOf.json": {
+     "tests": 27,
+     "brillq-schema": {
+      "right": 27
+     },
+     "jsonschema": {
+      "right": 27
+     }
+    },
+    "optional: optional/bignum.json": {
+     "tests": 29,
+     "brillq-schema": {
+      "right": 20,
+      "wrong": 9
+     },
+     "jsonschema": {
+      "right": 20,
+      "wrong": 9
+     }
+    },
+    "optional: optional/cross-draft.json": {
+     "tests": 2,
+     "brillq-schema": {
+      "no verdict": 2
+     },
+     "jsonschema": {
+      "right": 2
+     }
+    },
+    "optional: optional/dependencies-compatibility.json": {
+     "tests": 36,
+     "brillq-schema": {
+      "right": 36
+     },
+     "jsonschema": {
+      "right": 22,
+      "wrong": 14
+     }
+    },
+    "optional: optional/dynamicRef.json": {
+     "tests": 2,
+     "brillq-schema": {
+      "right": 2
+     },
+     "jsonschema": {
+      "right": 2
+     }
+    },
+    "optional: optional/ecmascript-regex.json": {
+     "tests": 79,
+     "brillq-schema": {
+      "right": 79
+     },
+     "jsonschema": {
+      "wrong": 18,
+      "right": 43,
+      "no verdict": 18
+     }
+    },
+    "optional: optional/float-overflow.json": {
+     "tests": 1,
+     "brillq-schema": {
+      "right": 1
+     },
+     "jsonschema": {
+      "right": 1
+     }
+    },
+    "optional: optional/format-assertion.json": {
+     "tests": 4,
+     "brillq-schema": {
+      "right": 4
+     },
+     "jsonschema": {
+      "right": 4
+     }
+    },
+    "formats: optional/format-regex.json": {
+     "tests": 12,
+     "brillq-schema": {
+      "right": 12
+     },
+     "jsonschema": {
+      "wrong": 12
+     }
+    },
+    "formats: optional/format-time.json": {
+     "tests": 14,
+     "brillq-schema": {
+      "right": 14
+     },
+     "jsonschema": {
+      "wrong": 6,
+      "right": 8
+     }
+    },
+    "optional: optional/non-bmp-regex.json": {
+     "tests": 12,
+     "brillq-schema": {
+      "right": 12
+     },
+     "jsonschema": {
+      "right": 12
+     }
+    },
+    "optional: optional/non-schemas.json": {
+     "tests": 20,
+     "brillq-schema": {
+      "right": 20
+     },
+     "jsonschema": {
+      "right": 20
+     }
+    },
+    "required: pattern.json": {
+     "tests": 12,
+     "brillq-schema": {
+      "right": 12
+     },
+     "jsonschema": {
+      "right": 9,
+      "no verdict": 3
+     }
+    },
+    "required: patternProperties.json": {
+     "tests": 29,
+     "brillq-schema": {
+      "right": 29
+     },
+     "jsonschema": {
+      "right": 26,
+      "no verdict": 3
+     }
+    },
+    "required: properties.json": {
+     "tests": 30,
+     "brillq-schema": {
+      "right": 30
+     },
+     "jsonschema": {
+      "right": 30
+     }
+    },
+    "required: propertyNames.json": {
+     "tests": 23,
+     "brillq-schema": {
+      "right": 23
+     },
+     "jsonschema": {
+      "right": 23
+     }
+    },
+    "required: ref.json": {
+     "tests": 52,
+     "brillq-schema": {
+      "right": 39,
+      "no verdict": 13
+     },
+     "jsonschema": {
+      "right": 52
+     }
+    },
+    "required: required.json": {
+     "tests": 20,
+     "brillq-schema": {
+      "right": 20
+     },
+     "jsonschema": {
+      "right": 20
+     }
+    },
+    "required: type.json": {
+     "tests": 80,
+     "brillq-schema": {
+      "right": 80
+     },
+     "jsonschema": {
+      "right": 80
+     }
+    },
+    "required: unevaluatedItems.json": {
+     "tests": 80,
+     "brillq-schema": {
+      "right": 80
+     },
+     "jsonschema": {
+      "right": 80
+     }
+    },
+    "required: unevaluatedProperties.json": {
+     "tests": 134,
+     "brillq-schema": {
+      "right": 134
+     },
+     "jsonschema": {
+      "right": 134
+     }
+    },
+    "required: uniqueItems.json": {
+     "tests": 75,
+     "brillq-schema": {
+      "right": 75
+     },
+     "jsonschema": {
+      "right": 75
+     }
+    },
+    "required: vocabulary.json": {
+     "tests": 7,
+     "brillq-schema": {
+      "right": 5,
+      "wrong": 2
+     },
+     "jsonschema": {
+      "right": 5,
+      "wrong": 2
+     }
+    }
+   },
+   "not right": [
+    {
+     "file": "anchor.json",
+     "case": "anchor within remote ref",
+     "test": "remote anchor valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "anchor.json",
+     "case": "anchor within remote ref",
+     "test": "remote anchor invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "anchor.json",
+     "case": "Location-independent identifier in remote ref",
+     "test": "integer is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "anchor.json",
+     "case": "Location-independent identifier in remote ref",
+     "test": "string is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "anchor.json",
+     "case": "$ref to $ref finds detached $anchor",
+     "test": "number is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "anchor.json",
+     "case": "$ref to $ref finds detached $anchor",
+     "test": "non-number is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "strict-tree schema, guards against misspelled properties (2020)",
+     "test": "instance with misspelled field",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "strict-tree schema, guards against misspelled properties (2020)",
+     "test": "instance with correct field",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "tests for implementation dynamic anchor and reference link (2020)",
+     "test": "incorrect parent schema",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "tests for implementation dynamic anchor and reference link (2020)",
+     "test": "incorrect extended schema",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "tests for implementation dynamic anchor and reference link (2020)",
+     "test": "correct extended schema",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+     "test": "incorrect parent schema",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+     "test": "incorrect extended schema",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+     "test": "correct extended schema",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+     "test": "incorrect parent schema",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+     "test": "incorrect extended schema",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+     "test": "correct extended schema",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+     "test": "number is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "dynamicRef.json",
+     "case": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+     "test": "non-number is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "base URI change",
+     "test": "base URI change ref valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "base URI change",
+     "test": "base URI change ref invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "base URI change - change folder",
+     "test": "number is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "base URI change - change folder",
+     "test": "string is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "base URI change - change folder in subschema",
+     "test": "number is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "base URI change - change folder in subschema",
+     "test": "string is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "retrieved nested refs resolve relative to their URI not $id",
+     "test": "number is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "retrieved nested refs resolve relative to their URI not $id",
+     "test": "string is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "remote HTTP ref with different $id",
+     "test": "number is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "remote HTTP ref with different $id",
+     "test": "string is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "remote HTTP ref with different URN $id",
+     "test": "number is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "remote HTTP ref with different URN $id",
+     "test": "string is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "remote HTTP ref with nested absolute ref",
+     "test": "number is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "id.json",
+     "case": "remote HTTP ref with nested absolute ref",
+     "test": "string is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "float comparison with high precision",
+     "test": "below the exclusive maximum is valid",
+     "outcome": "wrong",
+     "expected": "valid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "float comparison with high precision on negative numbers",
+     "test": "above the exclusive minimum is valid",
+     "outcome": "wrong",
+     "expected": "valid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "enum comparison with high precision",
+     "test": "a slightly smaller decimal is invalid",
+     "outcome": "wrong",
+     "expected": "invalid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "enum comparison with high precision",
+     "test": "a slightly larger decimal is invalid",
+     "outcome": "wrong",
+     "expected": "invalid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "const comparison with high precision",
+     "test": "a slightly smaller decimal is invalid",
+     "outcome": "wrong",
+     "expected": "invalid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "const comparison with high precision",
+     "test": "a slightly larger decimal is invalid",
+     "outcome": "wrong",
+     "expected": "invalid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "uniqueItems comparison with high precision",
+     "test": "distinct high-precision decimals are unique",
+     "outcome": "wrong",
+     "expected": "valid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "uniqueItems comparison with high precision",
+     "test": "arrays containing distinct decimals are unique",
+     "outcome": "wrong",
+     "expected": "valid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/bignum.json",
+     "case": "uniqueItems comparison with high precision",
+     "test": "objects containing distinct decimals are unique",
+     "outcome": "wrong",
+     "expected": "valid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "optional/cross-draft.json",
+     "case": "refs to historic drafts are processed as historic drafts (7)",
+     "test": "missing bar is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "optional/cross-draft.json",
+     "case": "refs to historic drafts are processed as historic drafts (2019)",
+     "test": "first item not a string is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "Recursive references between schemas",
+     "test": "valid tree",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "Recursive references between schemas",
+     "test": "invalid tree",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "remote ref",
+     "test": "remote ref valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "remote ref",
+     "test": "remote ref invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "fragment within remote ref",
+     "test": "remote fragment valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "fragment within remote ref",
+     "test": "remote fragment invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "ref within remote ref",
+     "test": "ref within ref valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "ref within remote ref",
+     "test": "ref within ref invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "root ref in remote ref",
+     "test": "string is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "root ref in remote ref",
+     "test": "null is valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "root ref in remote ref",
+     "test": "object is invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "remote ref with ref to defs",
+     "test": "invalid",
+     "outcome": "no verdict",
+     "expected": "invalid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "ref.json",
+     "case": "remote ref with ref to defs",
+     "test": "valid",
+     "outcome": "no verdict",
+     "expected": "valid",
+     "jsonschema": "right"
+    },
+    {
+     "file": "vocabulary.json",
+     "case": "schema that uses custom metaschema with no validation vocabulary",
+     "test": "no validation: invalid number, but it still validates",
+     "outcome": "wrong",
+     "expected": "valid",
+     "jsonschema": "wrong"
+    },
+    {
+     "file": "vocabulary.json",
+     "case": "$schema after $defs still applies to $defs",
+     "test": "no validation: invalid number, but it still validates",
+     "outcome": "wrong",
+     "expected": "valid",
+     "jsonschema": "wrong"
+    }
+   ]
+  },
+  "real schemas": {
+   "schemas": 5660,
+   "schemas with instances": 4902,
+   "verdicts": {
+    "brillq-schema": {
+     "valid": {
+      "count": 6985,
+      "of": 6992,
+      "percent": 99.9,
+      "low": 99.79,
+      "high": 99.95
+     },
+     "invalid": {
+      "count": 11443,
+      "of": 11453,
+      "percent": 99.91,
+      "low": 99.84,
+      "high": 99.95
+     },
+     "other outcomes": {
+      "no verdict": 16
+     }
+    },
+    "jsonschema": {
+     "valid": {
+      "count": 6992,
+      "of": 6992,
+      "percent": 100.0,
+      "low": 99.95,
+      "high": 100.0
+     },
+     "invalid": {
+      "count": 11453,
+      "of": 11453,
+      "percent": 100.0,
+      "low": 99.97,
+      "high": 100.0
+     },
+     "other outcomes": {}
+    },
+    "same as jsonschema": {
+     "count": 18428,
+     "of": 18445,
+     "percent": 99.91,
+     "low": 99.85,
+     "high": 99.94
+    }
+   },
+   "providers": {
+    "openai": {
+     "every instance right": {
+      "sent as it is": {
+       "count": 411,
+       "of": 4902,
+       "percent": 8.38,
+       "low": 7.64,
+       "high": 9.19
+      },
+      "prepared by the SDK": {
+       "count": 2632,
+       "of": 4902,
+       "percent": 53.69,
+       "low": 52.29,
+       "high": 55.08
+      },
+      "prepared by the SDK, answer checked by jsonschema": {
+       "count": 2642,
+       "of": 4902,
+       "percent": 53.9,
+       "low": 52.5,
+       "high": 55.29
+      },
+      "adapted by brillq-schema": {
+       "count": 3643,
+       "of": 4902,
+       "percent": 74.32,
+       "low": 73.07,
+       "high": 75.52
+      }
+     },
+     "adapt": {
+      "ok": 4327,
+      "problems": 1329,
+      "refused": 4,
+      "without a problem": {
+       "count": 4327,
+       "of": 5660,
+       "percent": 76.45,
+       "low": 75.33,
+       "high": 77.54
+      }
+     },
+     "problems": {
+      "an object with arbitrary properties cannot be expressed for openai": 694,
+      "a value of any type cannot be expressed for openai": 523,
+      "an array with items of any type cannot be expressed for openai": 312,
+      "a required property is not listed in properties": 83,
+      "enum_values N exceeds the OpenAI limit of N": 12,
+      "the parts of this schema contradict each other, so no value can satisfy it": 4,
+      "no value can satisfy any option of anyOf": 2,
+      "the reference points to nothing in the schema": 2,
+      "characters N exceeds the OpenAI limit of N": 1,
+      "only local references are supported, got 'http://json-schema.org/draft-N/schema#/properties/title'": 1,
+      "the reference leads back to itself": 1,
+      "with its references written out the schema has more than N parts": 1
+     },
+     "without a problem by collection": {
+      "BFCL": {
+       "count": 467,
+       "of": 516,
+       "percent": 90.5,
+       "low": 87.67,
+       "high": 92.74
+      },
+      "Github_easy": {
+       "count": 844,
+       "of": 985,
+       "percent": 85.69,
+       "low": 83.36,
+       "high": 87.73
+      },
+      "Github_hard": {
+       "count": 276,
+       "of": 602,
+       "percent": 45.85,
+       "low": 41.91,
+       "high": 49.84
+      },
+      "Github_medium": {
+       "count": 770,
+       "of": 1004,
+       "percent": 76.69,
+       "low": 73.98,
+       "high": 79.2
+      },
+      "Github_trivial": {
+       "count": 180,
+       "of": 213,
+       "percent": 84.51,
+       "low": 79.04,
+       "high": 88.75
+      },
+      "Github_ultra": {
+       "count": 23,
+       "of": 82,
+       "percent": 28.05,
+       "low": 19.48,
+       "high": 38.59
+      },
+      "Glaiveai2K": {
+       "count": 865,
+       "of": 866,
+       "percent": 99.88,
+       "low": 99.35,
+       "high": 99.98
+      },
+      "Handwritten": {
+       "count": 33,
+       "of": 80,
+       "percent": 41.25,
+       "low": 31.11,
+       "high": 52.2
+      },
+      "JME": {
+       "count": 45,
+       "of": 48,
+       "percent": 93.75,
+       "low": 83.16,
+       "high": 97.85
+      },
+      "JsonSchemaStore": {
+       "count": 132,
+       "of": 238,
+       "percent": 55.46,
+       "low": 49.11,
+       "high": 61.64
+      },
+      "Kubernetes": {
+       "count": 385,
+       "of": 539,
+       "percent": 71.43,
+       "low": 67.47,
+       "high": 75.08
+      },
+      "MCPspec": {
+       "count": 11,
+       "of": 23,
+       "percent": 47.83,
+       "low": 29.24,
+       "high": 67.04
+      },
+      "Snowplow": {
+       "count": 170,
+       "of": 201,
+       "percent": 84.58,
+       "low": 78.94,
+       "high": 88.92
+      },
+      "Synthesized": {
+       "count": 110,
+       "of": 208,
+       "percent": 52.88,
+       "low": 46.11,
+       "high": 59.55
+      },
+      "WashingtonPost": {
+       "count": 16,
+       "of": 55,
+       "percent": 29.09,
+       "low": 18.77,
+       "high": 42.14
+      }
+     },
+     "referees": {
+      "openai": {
+       "schema as it is": {
+        "count": 734,
+        "of": 5660,
+        "percent": 12.97,
+        "low": 12.12,
+        "high": 13.87
+       },
+       "adapted schema": {
+        "count": 4327,
+        "of": 4327,
+        "percent": 100.0,
+        "low": 99.91,
+        "high": 100.0
+       }
+      },
+      "pydantic-ai": {
+       "schema as it is": {
+        "count": 1483,
+        "of": 5660,
+        "percent": 26.2,
+        "low": 25.07,
+        "high": 27.36
+       },
+       "adapted schema": {
+        "count": 4327,
+        "of": 4327,
+        "percent": 100.0,
+        "low": 99.91,
+        "high": 100.0
+       }
+      }
+     },
+     "valid instances": {
+      "that can be written": {
+       "count": 5038,
+       "of": 5426,
+       "percent": 92.85,
+       "low": 92.13,
+       "high": 93.5
+      },
+      "reasons against": {
+       "additionalProperties": 384,
+       "type": 2,
+       "minItems": 1,
+       "minimum": 1
+      },
+      "of these with a stray space in a listed name": 93,
+      "come back": {
+       "same": 4961,
+       "nulls": 77
+      },
+      "wrongly reported": {
+       "count": 0,
+       "of": 5038,
+       "percent": 0.0,
+       "low": 0.0,
+       "high": 0.08
+      }
+     },
+     "invalid instances": {
+      "that the provider's schema lets through": {
+       "count": 291,
+       "of": 8419,
+       "percent": 3.46,
+       "low": 3.09,
+       "high": 3.87
+      },
+      "reported": {
+       "count": 8257,
+       "of": 8419,
+       "percent": 98.08,
+       "low": 97.76,
+       "high": 98.35
+      },
+      "mistake has no form in the provider's schema": 162,
+      "missed": {
+       "count": 0,
+       "of": 8419,
+       "percent": 0.0,
+       "low": 0.0,
+       "high": 0.05
+      }
+     },
+     "SDK alone": {
+      "prepared": {
+       "count": 5641,
+       "of": 5660,
+       "percent": 99.66,
+       "low": 99.48,
+       "high": 99.78
+      },
+      "prepared and accepted by the referee": {
+       "count": 3369,
+       "of": 5660,
+       "percent": 59.52,
+       "low": 58.24,
+       "high": 60.79
+      },
+      "valid instances that can be written": {
+       "count": 4985,
+       "of": 6968,
+       "percent": 71.54,
+       "low": 70.47,
+       "high": 72.59
+      },
+      "invalid instances let through": {
+       "count": 22,
+       "of": 11405,
+       "percent": 0.19,
+       "low": 0.13,
+       "high": 0.29
+      },
+      "let through, constraint not even described": {
+       "required": 17,
+       "type": 5
+      }
+     }
+    },
+    "anthropic": {
+     "every instance right": {
+      "sent as it is": {
+       "count": 478,
+       "of": 4902,
+       "percent": 9.75,
+       "low": 8.95,
+       "high": 10.61
+      },
+      "prepared by the SDK": {
+       "count": 2378,
+       "of": 4902,
+       "percent": 48.51,
+       "low": 47.11,
+       "high": 49.91
+      },
+      "prepared by the SDK, answer checked by jsonschema": {
+       "count": 2950,
+       "of": 4902,
+       "percent": 60.18,
+       "low": 58.8,
+       "high": 61.54
+      },
+      "adapted by brillq-schema": {
+       "count": 3687,
+       "of": 4902,
+       "percent": 75.21,
+       "low": 73.99,
+       "high": 76.4
+      }
+     },
+     "adapt": {
+      "ok": 4423,
+      "problems": 1233,
+      "refused": 4,
+      "without a problem": {
+       "count": 4423,
+       "of": 5660,
+       "percent": 78.14,
+       "low": 77.05,
+       "high": 79.2
+      }
+     },
+     "problems": {
+      "an object with arbitrary properties cannot be expressed for anthropic": 694,
+      "a value of any type cannot be expressed for anthropic": 528,
+      "the recursive reference cannot be expressed for anthropic": 182,
+      "a required property is not listed in properties": 83,
+      "the parts of this schema contradict each other, so no value can satisfy it": 4,
+      "no value can satisfy any option of anyOf": 2,
+      "the reference points to nothing in the schema": 2,
+      "only local references are supported, got 'http://json-schema.org/draft-N/schema#/properties/title'": 1,
+      "the reference leads back to itself": 1,
+      "with its references written out the schema has more than N parts": 1
+     },
+     "without a problem by collection": {
+      "BFCL": {
+       "count": 467,
+       "of": 516,
+       "percent": 90.5,
+       "low": 87.67,
+       "high": 92.74
+      },
+      "Github_easy": {
+       "count": 858,
+       "of": 985,
+       "percent": 87.11,
+       "low": 84.87,
+       "high": 89.06
+      },
+      "Github_hard": {
+       "count": 310,
+       "of": 602,
+       "percent": 51.5,
+       "low": 47.51,
+       "high": 55.47
+      },
+      "Github_medium": {
+       "count": 797,
+       "of": 1004,
+       "percent": 79.38,
+       "low": 76.77,
+       "high": 81.77
+      },
+      "Github_trivial": {
+       "count": 183,
+       "of": 213,
+       "percent": 85.92,
+       "low": 80.61,
+       "high": 89.95
+      },
+      "Github_ultra": {
+       "count": 26,
+       "of": 82,
+       "percent": 31.71,
+       "low": 22.65,
+       "high": 42.4
+      },
+      "Glaiveai2K": {
+       "count": 865,
+       "of": 866,
+       "percent": 99.88,
+       "low": 99.35,
+       "high": 99.98
+      },
+      "Handwritten": {
+       "count": 46,
+       "of": 80,
+       "percent": 57.5,
+       "low": 46.57,
+       "high": 67.74
+      },
+      "JME": {
+       "count": 45,
+       "of": 48,
+       "percent": 93.75,
+       "low": 83.16,
+       "high": 97.85
+      },
+      "JsonSchemaStore": {
+       "count": 127,
+       "of": 238,
+       "percent": 53.36,
+       "low": 47.02,
+       "high": 59.6
+      },
+      "Kubernetes": {
+       "count": 385,
+       "of": 539,
+       "percent": 71.43,
+       "low": 67.47,
+       "high": 75.08
+      },
+      "MCPspec": {
+       "count": 11,
+       "of": 23,
+       "percent": 47.83,
+       "low": 29.24,
+       "high": 67.04
+      },
+      "Snowplow": {
+       "count": 177,
+       "of": 201,
+       "percent": 88.06,
+       "low": 82.85,
+       "high": 91.84
+      },
+      "Synthesized": {
+       "count": 110,
+       "of": 208,
+       "percent": 52.88,
+       "low": 46.11,
+       "high": 59.55
+      },
+      "WashingtonPost": {
+       "count": 16,
+       "of": 55,
+       "percent": 29.09,
+       "low": 18.77,
+       "high": 42.14
+      }
+     },
+     "referees": {
+      "anthropic": {
+       "schema as it is": {
+        "count": 478,
+        "of": 5660,
+        "percent": 8.45,
+        "low": 7.75,
+        "high": 9.2
+       },
+       "adapted schema": {
+        "count": 4423,
+        "of": 4423,
+        "percent": 100.0,
+        "low": 99.91,
+        "high": 100.0
+       }
+      }
+     },
+     "valid instances": {
+      "that can be written": {
+       "count": 5113,
+       "of": 5517,
+       "percent": 92.68,
+       "low": 91.96,
+       "high": 93.34
+      },
+      "reasons against": {
+       "additionalProperties": 402,
+       "type": 2
+      },
+      "of these with a stray space in a listed name": 96,
+      "come back": {
+       "same": 5113
+      },
+      "wrongly reported": {
+       "count": 0,
+       "of": 5113,
+       "percent": 0.0,
+       "low": 0.0,
+       "high": 0.08
+      }
+     },
+     "invalid instances": {
+      "that the provider's schema lets through": {
+       "count": 2358,
+       "of": 8572,
+       "percent": 27.51,
+       "low": 26.57,
+       "high": 28.46
+      },
+      "reported": {
+       "count": 8555,
+       "of": 8572,
+       "percent": 99.8,
+       "low": 99.68,
+       "high": 99.88
+      },
+      "mistake has no form in the provider's schema": 17,
+      "missed": {
+       "count": 0,
+       "of": 8572,
+       "percent": 0.0,
+       "low": 0.0,
+       "high": 0.04
+      }
+     },
+     "SDK alone": {
+      "prepared": {
+       "count": 3660,
+       "of": 5660,
+       "percent": 64.66,
+       "low": 63.41,
+       "high": 65.9
+      },
+      "prepared and accepted by the referee": {
+       "count": 3660,
+       "of": 5660,
+       "percent": 64.66,
+       "low": 63.41,
+       "high": 65.9
+      },
+      "valid instances that can be written": {
+       "count": 3879,
+       "of": 4722,
+       "percent": 82.15,
+       "low": 81.03,
+       "high": 83.21
+      },
+      "invalid instances let through": {
+       "count": 1667,
+       "of": 6973,
+       "percent": 23.91,
+       "low": 22.92,
+       "high": 24.92
+      },
+      "let through, constraint not even described": {
+       "oneOf": 21,
+       "type": 13,
+       "anyOf": 5,
+       "required": 5
+      }
+     }
+    },
+    "gemini": {
+     "every instance right": {
+      "sent as it is": {
+       "count": 51,
+       "of": 4902,
+       "percent": 1.04,
+       "low": 0.79,
+       "high": 1.37
+      },
+      "prepared by the SDK": {
+       "count": 1581,
+       "of": 4902,
+       "percent": 32.25,
+       "low": 30.96,
+       "high": 33.57
+      },
+      "prepared by the SDK, answer checked by jsonschema": {
+       "count": 1581,
+       "of": 4902,
+       "percent": 32.25,
+       "low": 30.96,
+       "high": 33.57
+      },
+      "adapted by brillq-schema": {
+       "count": 3863,
+       "of": 4902,
+       "percent": 78.8,
+       "low": 77.64,
+       "high": 79.93
+      }
+     },
+     "adapt": {
+      "ok": 4249,
+      "problems": 1407,
+      "refused": 4,
+      "without a problem": {
+       "count": 4249,
+       "of": 5660,
+       "percent": 75.07,
+       "low": 73.93,
+       "high": 76.18
+      }
+     },
+     "problems": {
+      "an object with arbitrary properties cannot be expressed for gemini": 695,
+      "a value of any type cannot be expressed for gemini": 540,
+      "an array with items of any type cannot be expressed for gemini": 311,
+      "the recursive reference cannot be expressed for gemini": 183,
+      "a required property is not listed in properties": 82,
+      "a value that is always null cannot be expressed for gemini": 41,
+      "with its references written out the schema has more than N parts": 8,
+      "the parts of this schema contradict each other, so no value can satisfy it": 4,
+      "no value can satisfy any option of anyOf": 2,
+      "the reference points to nothing in the schema": 2,
+      "only local references are supported, got 'http://json-schema.org/draft-N/schema#/properties/title'": 1,
+      "the reference leads back to itself": 1
+     },
+     "without a problem by collection": {
+      "BFCL": {
+       "count": 467,
+       "of": 516,
+       "percent": 90.5,
+       "low": 87.67,
+       "high": 92.74
+      },
+      "Github_easy": {
+       "count": 834,
+       "of": 985,
+       "percent": 84.67,
+       "low": 82.29,
+       "high": 86.78
+      },
+      "Github_hard": {
+       "count": 256,
+       "of": 602,
+       "percent": 42.52,
+       "low": 38.64,
+       "high": 46.51
+      },
+      "Github_medium": {
+       "count": 753,
+       "of": 1004,
+       "percent": 75.0,
+       "low": 72.23,
+       "high": 77.58
+      },
+      "Github_trivial": {
+       "count": 179,
+       "of": 213,
+       "percent": 84.04,
+       "low": 78.52,
+       "high": 88.35
+      },
+      "Github_ultra": {
+       "count": 22,
+       "of": 82,
+       "percent": 26.83,
+       "low": 18.44,
+       "high": 37.3
+      },
+      "Glaiveai2K": {
+       "count": 865,
+       "of": 866,
+       "percent": 99.88,
+       "low": 99.35,
+       "high": 99.98
+      },
+      "Handwritten": {
+       "count": 29,
+       "of": 80,
+       "percent": 36.25,
+       "low": 26.57,
+       "high": 47.19
+      },
+      "JME": {
+       "count": 45,
+       "of": 48,
+       "percent": 93.75,
+       "low": 83.16,
+       "high": 97.85
+      },
+      "JsonSchemaStore": {
+       "count": 120,
+       "of": 238,
+       "percent": 50.42,
+       "low": 44.11,
+       "high": 56.71
+      },
+      "Kubernetes": {
+       "count": 385,
+       "of": 539,
+       "percent": 71.43,
+       "low": 67.47,
+       "high": 75.08
+      },
+      "MCPspec": {
+       "count": 11,
+       "of": 23,
+       "percent": 47.83,
+       "low": 29.24,
+       "high": 67.04
+      },
+      "Snowplow": {
+       "count": 169,
+       "of": 201,
+       "percent": 84.08,
+       "low": 78.39,
+       "high": 88.49
+      },
+      "Synthesized": {
+       "count": 98,
+       "of": 208,
+       "percent": 47.12,
+       "low": 40.45,
+       "high": 53.89
+      },
+      "WashingtonPost": {
+       "count": 16,
+       "of": 55,
+       "percent": 29.09,
+       "low": 18.77,
+       "high": 42.14
+      }
+     },
+     "referees": {
+      "gemini": {
+       "schema as it is": {
+        "count": 53,
+        "of": 5660,
+        "percent": 0.94,
+        "low": 0.72,
+        "high": 1.22
+       },
+       "adapted schema": {
+        "count": 4249,
+        "of": 4249,
+        "percent": 100.0,
+        "low": 99.91,
+        "high": 100.0
+       }
+      },
+      "vertex": {
+       "schema as it is": {
+        "count": 56,
+        "of": 5660,
+        "percent": 0.99,
+        "low": 0.76,
+        "high": 1.28
+       },
+       "adapted schema": {
+        "count": 4249,
+        "of": 4249,
+        "percent": 100.0,
+        "low": 99.91,
+        "high": 100.0
+       }
+      }
+     },
+     "valid instances": {
+      "that can be written": {
+       "count": 5340,
+       "of": 5341,
+       "percent": 99.98,
+       "low": 99.89,
+       "high": 100.0
+      },
+      "reasons against": {
+       "minimum": 1
+      },
+      "of these with a stray space in a listed name": 0,
+      "come back": {
+       "same": 5340
+      },
+      "wrongly reported": {
+       "count": 1,
+       "of": 5340,
+       "percent": 0.02,
+       "low": 0.0,
+       "high": 0.11
+      }
+     },
+     "invalid instances": {
+      "that the provider's schema lets through": {
+       "count": 1008,
+       "of": 8212,
+       "percent": 12.27,
+       "low": 11.58,
+       "high": 13.0
+      },
+      "reported": {
+       "count": 8197,
+       "of": 8212,
+       "percent": 99.82,
+       "low": 99.7,
+       "high": 99.89
+      },
+      "mistake has no form in the provider's schema": 15,
+      "missed": {
+       "count": 0,
+       "of": 8212,
+       "percent": 0.0,
+       "low": 0.0,
+       "high": 0.05
+      }
+     },
+     "SDK alone": {
+      "prepared": {
+       "count": 1606,
+       "of": 5660,
+       "percent": 28.37,
+       "low": 27.22,
+       "high": 29.56
+      },
+      "prepared and accepted by the referee": {
+       "count": 1606,
+       "of": 5660,
+       "percent": 28.37,
+       "low": 27.22,
+       "high": 29.56
+      },
+      "valid instances that can be written": {
+       "count": 1698,
+       "of": 1698,
+       "percent": 100.0,
+       "low": 99.77,
+       "high": 100.0
+      },
+      "invalid instances let through": {
+       "count": 0,
+       "of": 1225,
+       "percent": 0.0,
+       "low": 0.0,
+       "high": 0.31
+      },
+      "let through, constraint not even described": {}
+     }
+    }
+   }
+  }
+ }
+}
