@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as follows.
+type: software
+title: "brillQ Schema: one JSON Schema for every model provider"
+abstract: "One JSON Schema for every model provider: adapt it to OpenAI, Anthropic and Gemini rules, keep dropped constraints as instructions, and validate the answer against the full original schema."
+authors:
+  - name: brillQ sp. z o.o.
+    website: https://brillq.today
+version: 0.1.0
+license: Apache-2.0
+url: https://brillq.today
+repository-code: https://github.com/brillQ824/brillq-schema
+keywords:
+  - json schema
+  - structured outputs
+  - function calling
+  - tool schema
+  - openai
+  - anthropic
+  - gemini
+  - validation
