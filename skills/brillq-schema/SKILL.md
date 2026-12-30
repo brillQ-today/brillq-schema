@@ -29,3 +29,13 @@ compatibility: Requires Python 3.10+ and the brillq-schema package (pip install 
 
 - Never trust the provider alone for constraints that were moved into descriptions; always run `parse` or `validate`.
 - Keep the original schema in the repository; adapted schemas are generated.
+
+## Show the result to a person
+
+Save it as a page with a picture on top, one file that works offline, and give the person its path:
+
+```bash
+brillq-schema check order.schema.json --report schema.html
+```
+
+A name ending in `.svg` saves the picture alone.
