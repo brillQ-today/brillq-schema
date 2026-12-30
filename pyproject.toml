@@ -35,6 +35,10 @@ Repository = "https://github.com/brillQ824/brillq-schema"
 Issues = "https://github.com/brillQ824/brillq-schema/issues"
 Changelog = "https://github.com/brillQ824/brillq-schema/blob/main/CHANGELOG.md"
 
+[dependency-groups]
+test = ["coverage[toml]>=7.10", "pytest>=8"]
+dev = [{ include-group = "test" }, "mypy", "ruff"]
+
 [project.scripts]
 brillq-schema = "brillq_schema.cli:main"
 
@@ -47,6 +51,22 @@ brillq_schema = ["py.typed", "assets/*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.coverage.run]
+source_pkgs = ["brillq_schema"]
+branch = true
+parallel = true
+relative_files = true
+patch = ["subprocess"]
+
+[tool.coverage.paths]
+source = ["src/brillq_schema", "*/src/brillq_schema"]
+
+[tool.coverage.report]
+fail_under = 99
+precision = 1
+show_missing = true
+skip_covered = true
 
 [tool.ruff]
 line-length = 100
