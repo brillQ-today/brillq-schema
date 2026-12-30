@@ -5,7 +5,20 @@ from __future__ import annotations
 import textwrap
 
 from . import __version__
-from ._console import bad, heading, item, ok, paint, say, table, title, try_it, verdict, welcome
+from ._console import (
+    bad,
+    heading,
+    item,
+    ok,
+    paint,
+    save_report,
+    say,
+    table,
+    title,
+    try_it,
+    verdict,
+    welcome,
+)
 from .adapt import adapt
 
 NAME = "brillQ Schema"
@@ -40,7 +53,7 @@ def intro() -> int:
     return welcome(NAME, __version__, TAGLINE, COMMANDS)
 
 
-def run() -> int:
+def run(report: str | None = None) -> int:
     title(NAME, TAGLINE, "demo")
     say("An order schema with what real schemas have: optional fields, a date format, a pattern")
     say("for the product code, limits on quantity and list length, a default value.")
@@ -72,5 +85,9 @@ def run() -> int:
         bad(f"a wrong answer is caught: {error.path} {error.message}")
 
     verdict("One schema in your code. Three providers. Every constraint still enforced.")
+    if report:
+        from . import visual
+
+        save_report(report, visual.draw(adapted), visual.report(adapted))
     try_it("brillq-schema check your.schema.json", "brillq-schema adapt your.schema.json --provider gemini")
     return 0 if value and len(errors) == 2 else 1

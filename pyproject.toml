@@ -8,8 +8,8 @@ version = "0.1.0"
 description = "One JSON Schema for every model provider: adapt it to OpenAI, Anthropic and Gemini rules, keep dropped constraints as instructions, and validate the answer against the full original schema."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "Apache-2.0"
-license-files = ["LICENSE"]
+license = "Apache-2.0 AND OFL-1.1"
+license-files = ["LICENSE", "src/brillq_schema/assets/OFL.txt"]
 authors = [{ name = "brillQ sp. z o.o.", email = "hello@brillq.today" }]
 keywords = ["json schema", "structured outputs", "function calling", "tool schema", "openai", "anthropic", "gemini", "validation"]
 classifiers = [
@@ -41,7 +41,7 @@ brillq-schema = "brillq_schema.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-brillq_schema = ["py.typed"]
+brillq_schema = ["py.typed", "assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

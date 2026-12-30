@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from ._console import echo, run_cli
+from ._console import echo, report_option, run_cli, save_report
 from .adapt import PROVIDERS, adapt, as_tool, load_schema
 from .validate import validate
 
@@ -31,7 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("demo", help="a short tour on built-in sample data, no setup needed")
+    report_option(sub.add_parser("demo", help="a short tour on built-in sample data, no setup needed"))
     providers = [p for p in PROVIDERS if p != "generic"]
     run = sub.add_parser("adapt", help="print the schema adapted for one provider")
     run.add_argument("schema", help="JSON Schema file, or - for stdin")
@@ -42,6 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("schema")
     check.add_argument("--provider", choices=[*providers, "all"], default="all")
     check.add_argument("--json", action="store_true")
+    report_option(check)
     val = sub.add_parser("validate", help="validate an answer against the original schema")
     val.add_argument("answer", help="JSON answer file, or - for stdin")
     val.add_argument("--schema", required=True)
@@ -69,8 +70,12 @@ def _main(argv: list[str] | None = None) -> int:
             schema = _load(args.schema)
             chosen = [p for p in PROVIDERS if p != "generic"] if args.provider == "all" else [args.provider]
             report = {}
-            for provider in chosen:
-                adapted = adapt(schema, provider)
+            results = {provider: adapt(schema, provider) for provider in chosen}
+            if args.report:
+                from . import visual
+
+                save_report(args.report, visual.draw(results), visual.report(results))
+            for provider, adapted in results.items():
                 report[provider] = {"changes": [str(c) for c in adapted.changes], "problems": adapted.problems}
             if args.json:
                 echo(_dump(report))
