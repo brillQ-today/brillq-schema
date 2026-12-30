@@ -457,6 +457,13 @@ def test_tuples_are_a_list_of_the_union():
     assert adapted.restore({"value": [[], [], [{"key": "k", "value": "v"}]]}) == [[], {}, {"k": "v"}]
 
 
+def test_keywords_that_say_nothing_leave_no_trace():
+    for provider in ("openai", "anthropic", "gemini"):
+        adapted = adapt(obj({"a": {"type": "array", "items": {"type": "string", "examples": []}, "uniqueItems": False}}, required=["a"]), provider)
+        assert adapted.schema["properties"]["a"] == {"type": "array", "items": {"type": "string"}}
+        assert not [change for change in adapted.changes if change.keyword in ("examples", "uniqueItems")]
+
+
 def test_older_keywords_are_understood():
     schema = obj({"n": {"type": "integer", "minimum": 3, "exclusiveMinimum": True, "maximum": 9, "exclusiveMaximum": False}},
                  required=["n"], dependencies={"n": ["m"], "m": {"required": ["n"]}})

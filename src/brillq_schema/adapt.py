@@ -158,9 +158,9 @@ HINT = {
 }
 
 
-def _hint(keyword: str, value: Any) -> str | None:
+def _hint(keyword: str, value: Any) -> str:
     if keyword == "uniqueItems":
-        return "items must be unique" if value else None
+        return "items must be unique"
     if keyword == "examples" and isinstance(value, list):
         return "for example " + ", ".join(json.dumps(v, ensure_ascii=False) for v in value[:3])
     if keyword in ("pattern", "format"):
@@ -209,6 +209,9 @@ def _modern(node: dict[str, Any]) -> dict[str, Any]:
         if "additionalItems" in node:
             node["items"] = node.pop("additionalItems")
     node.pop("additionalItems", None)  # without a list of items it says nothing
+    for key, nothing in (("uniqueItems", False), ("examples", [])):
+        if node.get(key) == nothing:
+            del node[key]
     if isinstance(node.get("dependencies"), dict):
         for name, needed in node.pop("dependencies").items():
             key = "dependentRequired" if isinstance(needed, list) else "dependentSchemas"
