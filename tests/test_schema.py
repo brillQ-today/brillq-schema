@@ -382,6 +382,27 @@ def test_contradictions_are_problems(schema):
     assert not adapted.ok
 
 
+def test_an_optional_property_that_nothing_can_satisfy_is_never_given():
+    defs = {"Word": {"type": "string"}}
+    schema = obj({"b": {"type": "integer"}, "a": {"type": "array", "enum": ["code", "token"]},
+                  "c": {"allOf": [{"$ref": "#/$defs/Word"}, {"type": "integer"}]}}, required=["b"], **{"$defs": defs})
+    for provider in ("openai", "anthropic", "gemini"):
+        adapted = adapt(schema, provider)
+        assert adapted.ok and list(adapted.schema["properties"]) == ["b"]
+        assert "never give a; never give c" in adapted.schema["description"]
+        assert [change.path for change in adapted.changes if "no value is allowed" in str(change)] == ["/properties/a", "/properties/c"]
+        assert adapted.parse('{"b": 1}') == ({"b": 1}, [])
+
+
+def test_keywords_that_older_drafts_ignore_next_to_a_reference_are_noted():
+    schema = obj({"a": {"$ref": "#/definitions/P", "properties": {"n": {"type": "string"}}, "title": "A"}},
+                 definitions={"P": obj({"m": {"type": "integer"}})})
+    for provider in ("openai", "anthropic", "gemini"):
+        older = adapt({"$schema": "http://json-schema.org/draft-07/schema#", **schema}, provider)
+        assert "#: properties removed (next to $ref #/definitions/P, where drafts 4 to 7 ignore it)" in map(str, older.changes)
+        assert '"n"' not in json.dumps(older.schema) and '"n"' in json.dumps(adapt(schema, provider).schema)
+
+
 def test_siblings_of_a_reference_are_combined_with_its_target():
     defs = {"P": {"type": "integer", "minimum": 5, "description": "A number."}}
     schema = {"$ref": "#/$defs/P", "minimum": 3, "description": "Mine.", "default": 7}
@@ -695,8 +716,8 @@ def test_values_follow_the_keywords_next_to_them():
     assert prop(options, "anthropic") == {"anyOf": [{"enum": ["a"]}, {"enum": [1]}]}
     for provider in ("openai", "anthropic", "gemini"):
         assert adapt(obj({"a": options}), provider).ok
-        assert "contradict" in adapt(obj({"a": {"type": "string", "enum": [1, 2]}}), provider).problems[0]
-        assert "contradict" in adapt(obj({"a": {"type": "string", "const": 3}}), provider).problems[0]
+        for impossible in ({"type": "string", "enum": [1, 2]}, {"type": "string", "const": 3}):
+            assert "contradict" in adapt(obj({"a": impossible}, required=["a"]), provider).problems[0]
 
 
 def test_a_list_with_one_type_is_a_plain_type():

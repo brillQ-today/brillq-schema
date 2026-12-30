@@ -219,7 +219,7 @@ def _modern(node: dict[str, Any]) -> dict[str, Any]:
     return node
 
 
-def _collect_references(root: dict[str, Any], hoist_root: bool) -> dict[str, Any]:
+def _collect_references(root: dict[str, Any], hoist_root: bool, changes: list[Change]) -> dict[str, Any]:
     """The schema with everything a reference points to directly in ``$defs``, wherever it was defined."""
     references = References(root)
     defs: dict[str, Any] = {}
@@ -245,7 +245,11 @@ def _collect_references(root: dict[str, Any], hoist_root: bool) -> dict[str, Any
         if not isinstance(node, dict):
             return node
         dropped = IDENTIFIERS | ({"id"} if references.place(node).draft == 4 else set())
-        kept = ANNOTATIONS | {"$ref"} if references.alone(node) else node.keys()
+        kept = set(node)
+        if references.alone(node):
+            kept = ANNOTATIONS | {"$ref"}
+            changes.extend(Change("", key, "removed", f"next to $ref {node['$ref']}, where drafts 4 to 7 ignore it")
+                           for key in node if key not in kept | IDENTIFIERS | {"id"})
         out = _map_schemas(_modern({k: v for k, v in node.items() if k in kept and k not in dropped}), convert)
         if "$ref" in out:
             out["$ref"] = name_for(references.resolve(out["$ref"], node), out["$ref"])
@@ -627,6 +631,16 @@ class _Adapter:
                 self.note(path, name, "removed", f"{key} already says it")
         return node
 
+    def impossible(self, node: Any) -> bool:
+        """Whether the parts of a schema contradict each other, so that no value can satisfy it."""
+        changes, problems = len(self.changes), len(self.problems)
+        try:
+            return not self.possible(self.flatten(node, "", []))
+        except _Contradiction:
+            return True
+        finally:
+            del self.changes[changes:], self.problems[problems:]
+
     def possible(self, node: dict[str, Any]) -> bool:
         """Whether ``enum`` or ``const`` leaves a value that the keywords next to it allow."""
         values = node["enum"] if "enum" in node else [node["const"]] if "const" in node else None
@@ -770,11 +784,13 @@ class _Adapter:
 
     def children(self, node: dict[str, Any], path: str, hints: list[str]) -> None:
         if isinstance(node.get("properties"), dict):
-            adapted = {name: self.adapt(sub, f"{path}/properties/{name}") for name, sub in node["properties"].items()}
-            for name in [name for name, sub in adapted.items() if sub is False]:
-                del adapted[name]
-                hints.append(f"never give {name}")
-                self.note(f"{path}/properties/{name}", "false", "removed", "no value is allowed")
+            adapted = {}
+            for name, sub in node["properties"].items():
+                if sub is False or (name not in node.get("required", []) and self.impossible(sub)):
+                    hints.append(f"never give {name}")
+                    self.note(f"{path}/properties/{name}", "properties", "removed", "no value is allowed")
+                else:
+                    adapted[name] = self.adapt(sub, f"{path}/properties/{name}")
             node["properties"] = adapted
         for key in ("items", "additionalProperties"):
             if isinstance(node.get(key), dict) and node[key] and not (key != "items" and node.get("properties")):
@@ -952,10 +968,11 @@ def _adapt(schema: Any, provider: str, object_root: bool) -> Adapted:
 def _adapted(original: dict[str, Any], provider: str, object_root: bool) -> Adapted:
     if provider == "generic":
         return Adapted(provider, copy.deepcopy(original), original)
-    source = _collect_references(copy.deepcopy(original), hoist_root=False)
+    changes: list[Change] = []
+    source = _collect_references(copy.deepcopy(original), False, changes)
     wrapped = object_root and not _is_plain_object(source)
     if wrapped:
-        source = _collect_references(copy.deepcopy(original), hoist_root=True)
+        source = _collect_references(copy.deepcopy(original), True, [])
         defs = source.pop("$defs", None)
         source = {"type": "object", "properties": {"value": source}, "required": ["value"],
                   "additionalProperties": False}
@@ -973,7 +990,7 @@ def _adapted(original: dict[str, Any], provider: str, object_root: bool) -> Adap
         for key, limit in OPENAI_LIMITS.items():
             if counts[key] > limit:
                 adapter.problems.append(f"{key} {counts[key]} exceeds the OpenAI limit of {limit}")
-    return Adapted(provider, result, original, adapter.changes, adapter.problems, wrapped, plan, source)
+    return Adapted(provider, result, original, changes + adapter.changes, adapter.problems, wrapped, plan, source)
 
 
 def _without_marks(node: Any) -> Any:
