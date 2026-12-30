@@ -3,23 +3,28 @@
 Rules (December 2026):
 
 * OpenAI structured outputs and strict function calling: the root is an
-  object, every property is required (optional ones become nullable),
-  ``additionalProperties`` is false, and only these keywords are accepted:
-  string ``minLength``, ``maxLength``, ``pattern``, ``format`` (date-time,
-  time, date, duration, email, hostname, ipv4, ipv6, uuid); number
-  ``multipleOf``, ``minimum``, ``maximum``, ``exclusiveMinimum``,
-  ``exclusiveMaximum``; array ``minItems``, ``maxItems``; ``enum``, ``const``,
-  ``anyOf``, ``$ref`` and ``$defs`` (recursion allowed). Limits: 5000
-  properties, 10 levels of nesting, 1000 enum values, 120,000 characters of
+  object, every object lists its ``properties``, every property is required
+  (optional ones become nullable), ``additionalProperties`` is false, every
+  schema names a type, and only these keywords are accepted: string
+  ``minLength``, ``maxLength``, ``pattern`` (without looking around or back),
+  ``format`` (date-time, time, date, duration, email, hostname, ipv4, ipv6,
+  uuid); number ``multipleOf``, ``minimum``, ``maximum``,
+  ``exclusiveMinimum``, ``exclusiveMaximum``; array ``minItems``,
+  ``maxItems``; ``enum``, ``const``, ``anyOf``, ``$ref`` and ``$defs``
+  (recursion allowed). Limits: 5000 properties and 10 levels of objects in
+  the root and in each definition, 1000 enum values, 120,000 characters of
   names and values.
-* Anthropic structured outputs and strict tools (the rules applied by the
-  official SDK): ``additionalProperties`` is false; ``type``, ``enum``,
-  ``const``, ``anyOf``, ``allOf``, ``$ref``, ``$defs``, ``properties``,
-  ``required``, ``items`` are kept; string formats date-time, time, date,
-  duration, email, hostname, uri, ipv4, ipv6, uuid; ``minItems`` only 0 or 1.
-* Gemini ``responseSchema`` (an OpenAPI 3.0 subset): no ``$ref`` (definitions
-  are inlined), ``nullable`` instead of a null type, string-only ``enum``,
-  no exclusive bounds or ``multipleOf``, ``propertyOrdering`` for key order.
+* Anthropic structured outputs and strict tools (the documented rules and
+  those of the official SDK): ``additionalProperties`` is false; ``type``,
+  ``anyOf``, ``$ref``, ``$defs``, ``properties``, ``required``, ``items`` are
+  kept, and ``enum`` and ``const`` with simple values, but without a ``type``
+  next to them; string formats date-time, time, date, duration, email,
+  hostname, uri, ipv4, ipv6, uuid; ``minItems`` only 0 or 1; no recursion.
+* Gemini ``responseSchema`` (an OpenAPI 3.0 subset): every schema has one
+  ``type`` or ``anyOf``; no ``$ref`` (definitions are inlined, so no
+  recursion), no ``additionalProperties``, ``nullable`` instead of a null
+  type, string-only ``enum``, no exclusive bounds or ``multipleOf``,
+  every array names its ``items``, ``propertyOrdering`` for key order.
 
 Keywords a provider does not accept are not lost: they are written into the
 description as plain instructions, and :meth:`Adapted.validate` checks the
@@ -31,11 +36,12 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import unquote
 
+from .patterns import looks_around
 from .references import SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_VALUES, References
 from .validate import Error, Validator, equal, is_multiple, validate
 
@@ -66,9 +72,11 @@ ANTHROPIC_KEYS = COMMON | {"anyOf", "allOf", "$ref", "$defs", "properties", "req
                            "items", "format", "minItems"}
 GEMINI_KEYS = COMMON | {"format", "nullable", "properties", "required", "items", "minItems", "maxItems",
                         "minLength", "maxLength", "pattern", "minimum", "maximum", "minProperties",
-                        "maxProperties", "anyOf", "propertyOrdering", "default", "example",
-                        "additionalProperties"}
+                        "maxProperties", "anyOf", "propertyOrdering", "default", "example"}
 OPENAI_LIMITS = {"properties": 5000, "depth": 10, "enum_values": 1000, "characters": 120_000}
+# References written out can multiply without end; a schema of this size is beyond what any provider takes.
+MAX_PARTS = 20_000
+MAX_READABLE = 200  # parts of one hint in a description; references beyond that are only named
 MARK = "x-brillq-restore"
 ALSO = "x-brillq-also"
 
@@ -199,6 +207,7 @@ def _modern(node: dict[str, Any]) -> dict[str, Any]:
         node["prefixItems"] = node.pop("items")
         if "additionalItems" in node:
             node["items"] = node.pop("additionalItems")
+    node.pop("additionalItems", None)  # without a list of items it says nothing
     if isinstance(node.get("dependencies"), dict):
         for name, needed in node.pop("dependencies").items():
             key = "dependentRequired" if isinstance(needed, list) else "dependentSchemas"
@@ -248,6 +257,32 @@ def _collect_references(root: dict[str, Any], hoist_root: bool) -> dict[str, Any
     if defs:
         result["$defs"] = defs
     return result
+
+
+def _references_in(node: Any, everywhere: bool) -> Iterator[str]:
+    """The references that a value of ``node`` must follow; with ``everywhere`` also those for its properties and items."""
+    if isinstance(node, dict):
+        if "$ref" in node:
+            yield node["$ref"]
+        parts = [sub for key in ("allOf", "anyOf", "oneOf") for sub in node.get(key, [])]
+        if everywhere:
+            parts += [*node.get("properties", {}).values(), *node.get("patternProperties", {}).values(),
+                      *node.get("prefixItems", []), node.get("items"), node.get("additionalProperties")]
+        for part in parts:
+            yield from _references_in(part, everywhere)
+
+
+def _loops(root: Mapping[str, Any], everywhere: bool) -> set[str]:
+    """The references that lead back to themselves (and those on a way from one loop to another)."""
+    schemas = {"#": {k: v for k, v in root.items() if k != "$defs"},
+               **{"#/$defs/" + name.replace("~", "~0").replace("/", "~1"): schema for name, schema in root.get("$defs", {}).items()}}
+    left = {ref: set(_references_in(schema, everywhere)) for ref, schema in schemas.items()}
+    while True:
+        reached = {target for targets in left.values() for target in targets}
+        rest = {ref: targets & left.keys() for ref, targets in left.items() if ref in reached and targets & left.keys()}
+        if len(rest) == len(left):
+            return set(rest)
+        left = rest
 
 
 class _Contradiction(Exception):
@@ -339,6 +374,12 @@ def _common_types(a: list[str], b: list[str]) -> Any:
     return common[0] if len(common) == 1 else common
 
 
+def _is_null(schema: Any) -> bool:
+    """Whether null is the only value that the schema allows."""
+    return isinstance(schema, dict) and (
+        _types(schema) == ["null"] or schema.get("const", ...) is None or schema.get("enum") == [None])
+
+
 def _union(options: list[Any]) -> Any:
     different: list[Any] = []
     for option in options:
@@ -368,9 +409,13 @@ class _Adapter:
         self.source = Validator(root)
         self.changes: list[Change] = []
         self.problems: list[str] = []
-        self.expanding: list[str] = ["#"]  # references whose content surrounds the current schema
-        self.same_value: list[str] = ["#"]  # those of them that describe the very same value
+        self.parts = 0
+        self.recursive = _loops(root, everywhere=True)
+        self.expanding: list[str] = ["#"]  # references whose content was merged into the schemas around the current one
+        self.unfinished: list[str] = ["#"]  # references whose own definition is being adapted
         self.defs: dict[str, Any] = {}
+        for ref in sorted(_loops(root, everywhere=False)):
+            raise ValueError(f"the reference {ref!r} leads back to itself")
 
     @property
     def allowed(self) -> set[str]:
@@ -380,7 +425,8 @@ class _Adapter:
         self.changes.append(Change(path, keyword, action, detail))
 
     def problem(self, path: str, text: str) -> None:
-        self.problems.append(f"{path or '#'}: {text}")
+        if self.parts <= MAX_PARTS:
+            self.problems.append(f"{path or '#'}: {text}")
 
     def mark(self, node: dict[str, Any], **values: Any) -> None:
         node.setdefault(MARK, {}).update(values)
@@ -392,48 +438,55 @@ class _Adapter:
             hints.append(hint)
         self.note(path, key, "described", detail)
 
-    def readable(self, value: Any, seen: tuple[str, ...] = ()) -> Any:
-        """A part of a schema for a description, with its references written out."""
-        if isinstance(value, list):
-            return [self.readable(item, seen) for item in value]
-        if not isinstance(value, dict):
-            return value
-        ref = value.get("$ref")
-        if isinstance(ref, str):
+    def readable(self, value: Any) -> Any:
+        """A part of a schema for a description, with its references written out as long as it stays short.
+
+        Under a keyword that JSON Schema does not know, ``$ref`` need not lead anywhere: it is only named.
+        """
+        written = 0
+
+        def write(value: Any, seen: tuple[str, ...]) -> Any:
+            nonlocal written
+            if isinstance(value, list):
+                return [write(item, seen) for item in value]
+            if not isinstance(value, dict):
+                return value
+            written += 1
+            ref = value.get("$ref")
+            if not isinstance(ref, str):
+                return {k: write(v, seen) for k, v in value.items() if k != "$defs"}
             siblings = {k: v for k, v in value.items() if k != "$ref"}
-            if ref in seen:
-                return {**siblings, "description": f"again a {ref.split('/')[-1]}"}
-            target = self.source.resolve(ref)
-            return self.readable({**target, **siblings} if isinstance(target, dict) else target, (*seen, ref))
-        return {k: self.readable(v, seen) for k, v in value.items() if k != "$defs"}
+            try:
+                target = self.source.resolve(ref)
+            except ValueError:
+                target = None
+            if ref in seen or written > MAX_READABLE or target is None:
+                return {**siblings, "description": f"{'again ' if ref in seen else ''}a {ref.split('/')[-1]}"}
+            return write({**target, **siblings} if isinstance(target, dict) else target, (*seen, ref))
+
+        return write(value, ())
 
     # ------------------------------------------------------------------ references and allOf
 
-    def reference(self, ref: str) -> dict[str, Any]:
+    def reference(self, ref: str, path: str) -> dict[str, Any]:
         """A reference that stays in the schema; what it points to is adapted once."""
-        self.step(ref)
+        if ref in self.unfinished and self.provider == "anthropic":
+            self.problem(path, f"the recursive reference {ref} cannot be expressed for anthropic")
         if ref != "#":
             name = ref[len("#/$defs/"):].replace("~1", "/").replace("~0", "~")
             if name not in self.defs:
                 self.defs[name] = {}
                 before, self.expanding = self.expanding, [ref]
-                self.same_value.append(ref)
+                self.unfinished.append(ref)
                 adapted = self.adapt(self.root["$defs"][name], f"/$defs/{name}")
                 self.defs[name] = adapted if isinstance(adapted, dict) else {}
                 self.expanding = before
-                self.same_value.pop()
+                self.unfinished.pop()
         return {"$ref": ref}
 
-    def step(self, ref: str) -> None:
-        if ref in self.same_value:
-            raise ValueError(f"the reference {ref!r} leads back to itself")
-
-    def child(self, node: Any, path: str) -> Any:
-        """Adapt the schema of a property or an item."""
-        before, self.same_value = self.same_value, []
-        adapted = self.adapt(node, path)
-        self.same_value = before
-        return adapted
+    def comes_back(self, ref: Any) -> bool:
+        """Whether writing out the reference here would never end."""
+        return ref in self.recursive and ref in self.expanding
 
     def flatten(self, node: Any, path: str, used: list[str]) -> dict[str, Any]:
         """The schema with its own ``$ref`` and ``allOf`` merged into it; ``used`` collects the references."""
@@ -446,19 +499,17 @@ class _Adapter:
         merged: dict[str, Any] = dict(node)
         ref, parts = merged.pop("$ref", None), merged.pop("allOf", [])
         if ref is not None:
-            self.step(ref)
-            if ref in self.expanding:
-                if self.provider == "gemini":
-                    self.problem(path, f"recursive reference {ref} cannot be inlined for {self.provider}")
+            if self.comes_back(ref):
+                if self.provider != "openai":
+                    self.problem(path, f"the recursive reference {ref} cannot be expressed for {self.provider}")
                     merged.setdefault("type", "object")
                     merged.setdefault("properties", {})
                 else:
                     beside = {k: merged.pop(k) for k in list(merged) if k not in ANNOTATIONS}
                     merged.update({"anyOf": [{"$ref": ref}]}, **({ALSO: [beside]} if beside else {}))
             else:
-                self.same_value.append(ref)
                 target = dict(self.flatten(self.source.resolve(ref), path, used))
-                self.same_value.pop()
+                target.pop("$defs", None)  # of the root
                 used.append(ref)
                 for key in ("title", "description"):
                     if key in merged:
@@ -478,14 +529,19 @@ class _Adapter:
             node = {}
         if not isinstance(node, dict):
             return node
+        if self.parts == MAX_PARTS:
+            self.problem("", f"with its references written out the schema has more than {MAX_PARTS} parts")
+        self.parts += 1
+        if self.parts > MAX_PARTS:
+            return {}
         if set(node) - ANNOTATIONS == {"allOf"} and len(node["allOf"]) == 1 and set(node["allOf"][0]) == {"$ref"}:
             node = {**{k: v for k, v in node.items() if k != "allOf"}, **node["allOf"][0]}
         if "$ref" in node and self.provider != "gemini":
             others = set(node) - {"$ref"}
             if not others or (self.provider == "anthropic" and others == {"description"}):
-                return {**node, **self.reference(node["$ref"])}
+                return {**node, **self.reference(node["$ref"], path)}
         used: list[str] = []
-        before, same = len(self.expanding), len(self.same_value)
+        before = len(self.expanding)
         try:
             try:
                 flat = dict(self.flatten(node, path, used))
@@ -495,13 +551,17 @@ class _Adapter:
                 self.problem(path, "the parts of this schema contradict each other, so no value can satisfy it")
                 flat = {k: v for k, v in node.items() if k not in ("$ref", "allOf")}
             self.expanding += used
-            self.same_value += used
             return self.adapt_flat(flat, path)
         finally:
-            del self.expanding[before:], self.same_value[same:]
+            del self.expanding[before:]
 
     def adapt_flat(self, node: dict[str, Any], path: str) -> dict[str, Any]:
         hints: list[str] = []
+        if self.provider == "gemini" and _is_null(node):
+            self.problem(path, "a value that is always null cannot be expressed for gemini")
+            return {**{k: v for k, v in node.items() if k in ("title", "description")}, "nullable": True}
+        if len(_types(node)) == 1:
+            node["type"] = _types(node)[0]
         if "oneOf" in node:
             if "anyOf" in node:
                 node[ALSO] = [*node.get(ALSO, []), {"oneOf": node.pop("oneOf")}]
@@ -516,14 +576,19 @@ class _Adapter:
             node = self.split_types(node, path)
         if "anyOf" in node:
             node = self.options(node, path, hints)
+            self.keywords(node, path, hints, [])
+            if self.provider == "gemini":
+                node = self.null_option(node, path)
+            _add_hints(node, hints)
+            return node
         if self.provider == "gemini":
             self.gemini_types(node, path, hints)
         types = _types(node)
+        if not types and not node.get("properties", True):
+            del node["properties"]  # an empty list of properties says nothing, not even that the value is an object
         is_object = "object" in types or (not types and "properties" in node)
         extra = node.get("additionalProperties")
-        if is_object and "patternProperties" in node and (
-            extra not in (None, True) if self.provider == "gemini" else not node.get("properties")
-        ):
+        if is_object and "patternProperties" in node and not node.get("properties"):
             node["additionalProperties"] = _union([*node["patternProperties"].values(),
                                                    *([extra] if isinstance(extra, dict) and extra else [])])
         required, raw_properties = node.get("required", []), node.get("properties", {})
@@ -531,20 +596,38 @@ class _Adapter:
         self.children(node, path, hints)
         if is_object:
             node = self.object(node, path, hints, required, raw_properties)
-        if self.provider == "openai" and not {"type", "anyOf", "enum", "const"} & set(node):
-            self.problem(path, "a value of any type cannot be expressed for openai")
+        if not {"type", "enum", "const"} & set(node):
+            self.problem(path, f"a value of any type cannot be expressed for {self.provider}")
         _add_hints(node, hints)
         return node
 
     def closed_values(self, node: dict[str, Any], path: str, hints: list[str]) -> dict[str, Any]:
-        """``enum`` and ``const`` with objects or arrays: the shape stays, the values are described."""
+        """``enum`` and ``const`` with the values that the keywords next to them allow, and only simple ones."""
+        key = "enum" if "enum" in node else "const"
+        if key not in node or "anyOf" in node:
+            return node
+        beside = {k: v for k, v in node.items() if k not in ANNOTATIONS and k != key}
+        values = node[key] if key == "enum" else [node[key]]
+        fitting = [value for value in values if self.source.ok(value, beside)]
+        if not fitting:
+            self.problem(path, "the parts of this schema contradict each other, so no value can satisfy it")
+        elif len(fitting) < len(values):
+            node[key] = fitting
+            self.note(path, key, "converted", "only the values that the keywords next to it allow")
         if self.provider == "gemini":
             return node
-        for key in ("enum", "const"):
-            values = node[key] if key == "enum" and key in node else [node.get(key)]
-            if any(isinstance(v, (dict, list)) for v in values):
-                self.describe(node, key, path, hints, "only simple values are kept")
+        if any(isinstance(value, (dict, list)) for value in fitting):
+            self.describe(node, key, path, hints, "only simple values are kept")
+        elif self.provider == "anthropic":
+            for name in beside:
+                del node[name]
+                self.note(path, name, "removed", f"{key} already says it")
         return node
+
+    def possible(self, node: dict[str, Any]) -> bool:
+        """Whether ``enum`` or ``const`` leaves a value that the keywords next to it allow."""
+        values = node["enum"] if "enum" in node else [node["const"]] if "const" in node else None
+        return values is None or any(self.source.ok(value, node) for value in values)
 
     def split_types(self, node: dict[str, Any], path: str) -> dict[str, Any]:
         """Several types as options of ``anyOf``, where the provider cannot take them in one schema."""
@@ -576,10 +659,9 @@ class _Adapter:
         adapted, raw = [], []
         for index, option in enumerate(node["anyOf"]):
             here = f"{path}/anyOf/{index}"
-            before, same = len(self.expanding), len(self.same_value)
+            before = len(self.expanding)
             changes = len(self.changes)
-            if base and isinstance(option, dict) and option.get("$ref") in self.expanding and self.provider != "gemini":
-                self.step(option["$ref"])
+            if base and isinstance(option, dict) and self.comes_back(option.get("$ref")) and self.provider != "gemini":
                 hints.append("must also match " + json.dumps(self.readable(base), ensure_ascii=False))
                 self.note(path, "anyOf", "described", "constraints next to a recursive option")
             elif base:
@@ -589,17 +671,23 @@ class _Adapter:
                     merged = _intersect(base, flat)
                 except _Contradiction:
                     continue
+                if not self.possible(merged):
+                    continue
                 if merged == flat:
                     del self.changes[changes:]
                 else:
                     option = merged
                     self.expanding += used
-                    self.same_value += used
             if option is False:
                 continue
-            adapted.append({"type": "null"} if option == {"type": "null"} else self.adapt(option, here))
+            if self.provider == "gemini" and _is_null(option):
+                if option.get("description"):
+                    hints.append(f"null: {option['description']}")
+                adapted.append({"type": "null"})
+            else:
+                adapted.append(self.adapt(option, here))
             raw.append(option)
-            del self.expanding[before:], self.same_value[same:]
+            del self.expanding[before:]
         if not adapted:
             self.problem(path, "no value can satisfy any option of anyOf")
         elif base and len(node["anyOf"]) > 0:
@@ -607,6 +695,23 @@ class _Adapter:
         out["anyOf"] = adapted
         self.mark(out, options=raw)
         return out
+
+    def null_option(self, node: dict[str, Any], path: str) -> dict[str, Any]:
+        """``nullable`` for a null option; when one other option is left, it takes the place of ``anyOf``."""
+        left = [(option, raw) for option, raw in zip(node["anyOf"], node[MARK]["options"]) if option != {"type": "null"}]
+        if len(left) == len(node["anyOf"]):
+            return node
+        self.note(path, "anyOf", "converted", "null option became nullable")
+        if not left:
+            self.problem(path, "a value that is always null cannot be expressed for gemini")
+        node["nullable"] = True
+        node["anyOf"] = [option for option, _ in left]
+        self.mark(node, options=[raw for _, raw in left])
+        if len(left) != 1:
+            return node
+        around = {k: v for k, v in node.items() if k not in ("anyOf", MARK)}
+        texts = [part["description"] for part in (around, left[0][0]) if part.get("description")]
+        return {**left[0][0], **around, **({"description": " ".join(texts)} if texts else {})}
 
     def keywords(self, node: dict[str, Any], path: str, hints: list[str], types: list[str]) -> None:
         """Remove or describe every keyword that the provider does not accept."""
@@ -624,6 +729,8 @@ class _Adapter:
             )
             if not ok:
                 self.describe(node, "format", path, hints, str(fmt))
+        if "pattern" in node and looks_around(node["pattern"]):
+            self.describe(node, "pattern", path, hints, "it looks around or back")
         if self.provider == "anthropic" and "minItems" in node and node["minItems"] not in (0, 1):
             self.describe(node, "minItems", path, hints)
         if "prefixItems" in node:
@@ -632,8 +739,9 @@ class _Adapter:
             node.pop("items")
             node["maxItems"] = 0
             self.note(path, "items", "converted", "an array that is always empty")
+        is_object = "object" in types or "properties" in node
         for key in list(node):
-            if key == MARK or key in self.allowed:
+            if key == MARK or key in self.allowed or (key == "additionalProperties" and is_object):
                 continue
             if key in SILENT:
                 node.pop(key)
@@ -659,45 +767,29 @@ class _Adapter:
 
     def children(self, node: dict[str, Any], path: str, hints: list[str]) -> None:
         if isinstance(node.get("properties"), dict):
-            adapted = {name: self.child(sub, f"{path}/properties/{name}") for name, sub in node["properties"].items()}
+            adapted = {name: self.adapt(sub, f"{path}/properties/{name}") for name, sub in node["properties"].items()}
             for name in [name for name, sub in adapted.items() if sub is False]:
                 del adapted[name]
                 hints.append(f"never give {name}")
                 self.note(f"{path}/properties/{name}", "false", "removed", "no value is allowed")
             node["properties"] = adapted
         for key in ("items", "additionalProperties"):
-            if isinstance(node.get(key), dict) and (node[key] or key == "items"):
-                node[key] = self.child(node[key], f"{path}/{key}")
-        if "array" in _types(node) and "items" not in node and node.get("maxItems") != 0 and self.provider == "openai":
-            self.problem(path, "an array with items of any type cannot be expressed for openai")
+            if isinstance(node.get(key), dict) and node[key] and not (key != "items" and node.get("properties")):
+                node[key] = self.adapt(node[key], f"{path}/{key}")
+        if "array" in _types(node) and node.get("items", True) in (True, {}):
+            if node.pop("items", None) is not None:
+                self.note(path, "items", "removed", "items of any type")
+            if node.get("maxItems") == 0 and self.provider != "anthropic":
+                node["items"] = {"type": "string"}  # must be there, although no item will ever follow it
+            elif self.provider != "anthropic":
+                self.problem(path, f"an array with items of any type cannot be expressed for {self.provider}")
 
     def gemini_types(self, node: dict[str, Any], path: str, hints: list[str]) -> None:
         types = _types(node)
         if "null" in types:
-            others = [t for t in types if t != "null"]
             node["nullable"] = True
-            if others:
-                node["type"] = others[0]
-            else:
-                node.pop("type")
-                self.problem(path, "a value that is always null cannot be expressed for gemini")
+            node["type"] = next(kind for kind in types if kind != "null")
             self.note(path, "type", "converted", "nullable")
-        if "anyOf" in node:
-            options = node["anyOf"]
-            nulls = [o for o in options if o == {"type": "null"}]
-            if nulls:
-                node["anyOf"] = [o for o in options if o not in nulls]
-                node["nullable"] = True
-                if len(node["anyOf"]) == 1:
-                    only = dict(node.pop("anyOf")[0])
-                    inner = only.pop("description", None)
-                    if inner and node.get("description"):
-                        node["description"] = f"{node['description']} {inner}"
-                    elif inner:
-                        node["description"] = inner
-                    for key, value in only.items():
-                        node.setdefault(key, value)
-                self.note(path, "anyOf", "converted", "null option became nullable")
         if "const" in node:
             value = node["const"]
             if isinstance(value, str):
@@ -732,17 +824,19 @@ class _Adapter:
     def object(self, node: dict[str, Any], path: str, hints: list[str], required: list[str],
                raw: dict[str, Any]) -> dict[str, Any]:
         properties = node.get("properties", {})
-        extra = node.get("additionalProperties")
-        closed = self.provider in ("openai", "anthropic")
-        if closed and isinstance(extra, dict) and extra and not properties:
-            return self.key_value_list(node, path, hints, required)
-        if closed:
-            if "properties" not in node and extra is not False:
-                self.problem(path, f"an object with arbitrary properties cannot be expressed for {self.provider}")
-            if extra is not False:
-                if extra is not None:
-                    self.note(path, "additionalProperties", "converted", "extra properties are no longer allowed")
-                node["additionalProperties"] = False
+        extra = node.pop("additionalProperties", None)
+        if isinstance(extra, dict) and extra and not properties:
+            return self.key_value_list(node, extra, path, hints, required)
+        if "properties" not in node and extra is not False:
+            self.problem(path, f"an object with arbitrary properties cannot be expressed for {self.provider}")
+        if extra not in (None, False):
+            self.note(path, "additionalProperties", "converted", "extra properties are no longer allowed")
+        if self.provider == "gemini":
+            if extra is False:
+                self.note(path, "additionalProperties", "removed")
+        else:
+            node["additionalProperties"] = False
+            node.setdefault("properties", properties)
         for name in required:
             if name not in properties:
                 self.problem(path, f"the required property {name} is not listed in properties")
@@ -758,22 +852,25 @@ class _Adapter:
             node["required"] = list(properties)
         if self.provider == "gemini" and len(properties) > 1 and "propertyOrdering" not in node:
             node["propertyOrdering"] = list(properties)
-        if properties:
-            node["properties"] = properties
         if node.get("type") is None:
             node["type"] = "object"
+            self.note(path, "type", "added", "only an object is allowed, because the schema lists properties")
         return node
 
-    def key_value_list(self, node: dict[str, Any], path: str, hints: list[str], required: list[str]) -> dict[str, Any]:
+    def key_value_list(self, node: dict[str, Any], values: Any, path: str, hints: list[str],
+                       required: list[str]) -> dict[str, Any]:
         self.note(path, "additionalProperties", "converted", "map became a list of key and value pairs")
-        entry = {"type": "object", "properties": {"key": {"type": "string"}, "value": node["additionalProperties"]},
-                 "required": ["key", "value"], "additionalProperties": False}
+        entry = {"type": "object", "properties": {"key": {"type": "string"}, "value": values}, "required": ["key", "value"],
+                 **({"propertyOrdering": ["key", "value"]} if self.provider == "gemini" else {"additionalProperties": False})}
         converted = {"type": ["array", "null"] if "null" in _types(node) else "array", "items": entry}
+        for bound, items in (("minProperties", "minItems"), ("maxProperties", "maxItems")):
+            if bound in node:  # every pair is one property
+                converted[items] = node.pop(bound)
         if required:
             hints.append("must contain the keys " + ", ".join(required))
             self.note(path, "required", "described")
         for key, value in node.items():
-            if key not in ("type", "properties", "additionalProperties", "required"):
+            if key not in ("type", "properties", "required"):
                 converted[key] = value
         self.mark(converted, map=True)
         return converted
@@ -790,7 +887,7 @@ def _nullable(schema: Any) -> Any:
         wrapper["anyOf"] = [schema, {"type": "null"}]
         return wrapper
     if "anyOf" in schema:
-        if not any(o == {"type": "null"} for o in schema["anyOf"]):
+        if not any(_is_null(option) for option in schema["anyOf"]):
             schema["anyOf"] = [*schema["anyOf"], {"type": "null"}]
         return schema
     if "type" in schema:
@@ -803,41 +900,33 @@ def _nullable(schema: Any) -> Any:
     return {"anyOf": [schema, {"type": "null"}]}
 
 
-def _count(schema: Any, depth: int = 0, seen: set[int] | None = None) -> dict[str, int]:
-    seen = seen if seen is not None else set()
-    totals = {"properties": 0, "depth": depth, "enum_values": 0, "characters": 0}
-    if not isinstance(schema, dict) or id(schema) in seen:
-        return totals
-    seen.add(id(schema))
-    props = schema.get("properties", {})
-    totals["properties"] += len(props)
-    totals["characters"] += sum(len(name) for name in props)
-    if isinstance(schema.get("enum"), list):
-        totals["enum_values"] += len(schema["enum"])
-        totals["characters"] += sum(len(str(v)) for v in schema["enum"])
-    if "const" in schema:
-        totals["characters"] += len(str(schema["const"]))
-    totals["characters"] += sum(len(name) for name in schema.get("$defs", {}))
-    children = list(props.values())
-    nested = 1 if props or "items" in schema else 0
-    if isinstance(schema.get("items"), dict):
-        children.append(schema["items"])
-    children += [s for s in schema.get("anyOf", []) if isinstance(s, dict)]
-    children += list(schema.get("$defs", {}).values())
-    for child in children:
-        sub = _count(child, depth + nested, seen)
-        totals["properties"] += sub["properties"]
-        totals["enum_values"] += sub["enum_values"]
-        totals["characters"] += sub["characters"]
-        totals["depth"] = max(totals["depth"], sub["depth"])
-    return totals
+def _count(schema: dict[str, Any]) -> dict[str, int]:
+    """The sizes that OpenAI limits: properties and levels of objects count apart for the root and each definition."""
+    most = {"properties": 0, "depth": 0, "enum_values": 0, "characters": sum(len(name) for name in schema.get("$defs", {}))}
+    for part in (schema, *schema.get("$defs", {}).values()):
+        properties = 0
+        waiting = [(part, 0)]
+        while waiting:
+            node, depth = waiting.pop()
+            if not isinstance(node, dict):
+                continue
+            listed = node.get("properties", {})
+            depth += "properties" in node
+            properties += len(listed)
+            values = node.get("enum", [])
+            most["depth"] = max(most["depth"], depth)
+            most["enum_values"] += len(values)
+            most["characters"] += sum(len(name) for name in listed) + sum(len(str(v)) for v in (*values, node.get("const", "")))
+            waiting += [(child, depth) for child in (*listed.values(), node.get("items"), *node.get("anyOf", []))]
+        most["properties"] = max(most["properties"], properties)
+    return most
 
 
 def _is_plain_object(root: Mapping[str, Any]) -> bool:
     """Whether the adapted root is an object with named properties, as OpenAI and tool parameters need."""
     if {"$ref", "anyOf", "oneOf"} & set(root) or _types(root) not in ([], ["object"]):
         return False
-    if _types(root) == [] and "properties" not in root:
+    if _types(root) == [] and not root.get("properties"):
         return False
     is_map = isinstance(root.get("additionalProperties"), dict) or "patternProperties" in root
     return bool(root.get("properties")) or not is_map
@@ -851,7 +940,13 @@ def adapt(schema: Any, provider: str) -> Adapted:
 def _adapt(schema: Any, provider: str, object_root: bool) -> Adapted:
     if provider not in PROVIDERS:
         raise ValueError(f"provider must be one of {PROVIDERS}")
-    original = load_schema(schema)
+    try:
+        return _adapted(load_schema(schema), provider, object_root)
+    except RecursionError:
+        raise ValueError("the schema is nested too deeply to be adapted") from None
+
+
+def _adapted(original: dict[str, Any], provider: str, object_root: bool) -> Adapted:
     if provider == "generic":
         return Adapted(provider, copy.deepcopy(original), original)
     source = _collect_references(copy.deepcopy(original), hoist_root=False)
@@ -890,11 +985,19 @@ def _without_marks(node: Any) -> Any:
 # --------------------------------------------------------------------------- restoring answers
 
 
+class _Sent(Validator):
+    """Checks an answer against the adapted schema, which says ``nullable`` for null when it is for Gemini."""
+
+    def _keywords(self, value: Any, schema: Mapping[str, Any], path: str) -> Iterator[Error]:
+        if value is not None or schema.get("nullable") is not True:
+            yield from super()._keywords(value, schema, path)
+
+
 class _Restorer:
     def __init__(self, plan: dict[str, Any], source: dict[str, Any]) -> None:
         self.plan = plan
         self.source = Validator(source)
-        self.sent = Validator(plan)
+        self.sent = _Sent(plan)
         self.keep_nulls = True
 
     def restore(self, data: Any) -> Any:

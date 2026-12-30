@@ -116,6 +116,31 @@ def test_openai_limits():
     assert any("depth" in p for p in adapt(deep, "openai").problems)
 
 
+def test_openai_limits_hold_for_the_root_and_each_definition_apart():
+    lists = {"type": "string"}
+    for _ in range(9):
+        lists = {"type": "object", "properties": {"x": {"type": "array", "items": lists}}}
+    many = {f"p{i}": {"type": "string"} for i in range(3000)}
+    schema = {"type": "object", "properties": {**many, "a": {"$ref": "#/$defs/A"}, "b": {"$ref": "#/$defs/B"}},
+              "$defs": {"A": lists, "B": {"type": "object", "properties": many}}}
+    assert adapt(schema, "openai").ok
+    schema["$defs"]["A"] = {"type": "object", "properties": {"y": {"type": "object", "properties": {"z": lists}}}}
+    assert adapt(schema, "openai").problems == ["depth 11 exceeds the OpenAI limit of 10"]
+
+
+def test_references_that_multiply_are_stopped():
+    defs = {f"D{i}": {"type": "object", "properties": {side: {"$ref": f"#/$defs/D{i + 1}"} for side in "ab"}} for i in range(40)}
+    defs["D40"] = {"type": "string"}
+    schema = {"type": "object", "properties": {"d": {"$ref": "#/$defs/D0"}}, "$defs": defs}
+    start = time.perf_counter()
+    adapted = adapt(schema, "gemini")
+    assert adapted.problems == ["#: with its references written out the schema has more than 20000 parts"]
+    assert adapt(schema, "anthropic").ok
+    denied = adapt({"type": "object", "properties": {"s": {"type": "string", "not": {"$ref": "#/$defs/D0"}}}, "$defs": defs}, "openai")
+    assert denied.ok and "a D7" in json.dumps(denied.schema) and len(json.dumps(denied.schema)) < 50_000
+    assert time.perf_counter() - start < 20
+
+
 def test_anthropic_rules():
     adapted = adapt(ORDER, "anthropic")
     props = adapted.schema["properties"]
@@ -381,7 +406,7 @@ def test_gemini_gets_one_type_and_string_enums():
     assert prop({"type": "integer", "examples": [3]}, "gemini")["example"] == 3
     assert not adapt(obj({"a": {"type": "null"}}), "gemini").ok
     patterns = prop({"type": "object", "patternProperties": {"^x": {"type": "string"}}, "additionalProperties": False}, "gemini")
-    assert patterns["additionalProperties"] == {"type": "string"} and "^x" in patterns["description"]
+    assert patterns["items"]["properties"] == {"key": {"type": "string"}, "value": {"type": "string"}} and "^x" in patterns["description"]
 
 
 def test_conditions_are_described_with_their_references_written_out():
@@ -401,7 +426,8 @@ def test_tuples_are_a_list_of_the_union():
     assert "prefixItems" in result["description"]
     older = {"type": "array", "items": [{"type": "string"}], "additionalItems": {"type": "integer"}}
     assert prop(older, "openai")["items"] == result["items"]
-    assert prop({"type": "array", "items": False}, "openai") == {"type": "array", "maxItems": 0}
+    for provider in ("openai", "gemini"):
+        assert prop({"type": "array", "items": False}, provider, required=["a"]) == {"type": "array", "items": {"type": "string"}, "maxItems": 0}
     adapted = adapt(obj({"a": {"type": "array", "prefixItems": [{"type": "string"}]}}), "gemini")
     assert any("limited to the same" in str(change) for change in adapted.changes)
     mixed = {"type": "array", "prefixItems": [{"type": "array", "items": {"type": "string"}}],
@@ -452,6 +478,18 @@ def test_references_to_any_place_in_the_schema():
     assert adapt({"definitions": {"A": {"type": "string"}}, **obj({"a": {"$ref": "#/definitions/A"}})}, "gemini").ok
 
 
+def test_references_under_unknown_keywords_are_only_named():
+    schema = obj({"a": {"type": "string", "on_success": {"$ref": "#/definitions/when"}},
+                  "b": {"type": "string", "elements": {"$ref": "elsewhere.json#/x"}},
+                  "c": {"type": "array", "items": {"type": "string"}, "additionalItems": {"$ref": "#/definitions/when"}}},
+                 definitions={"when": {"type": "string"}})
+    for provider in ("openai", "anthropic", "gemini"):
+        adapted = adapt(schema, provider)
+        properties = adapted.schema["properties"]
+        assert adapted.ok and "a when" in properties["a"]["description"] and "a x" in properties["b"]["description"]
+        assert "description" not in properties["c"]
+
+
 def test_recursive_root_that_must_be_wrapped():
     schema = {"type": "array", "items": {"$ref": "#"}}
     adapted = adapt(schema, "openai")
@@ -471,8 +509,47 @@ def test_recursion_with_siblings(next_node):
     assert adapted.ok and "The next node." in json.dumps(adapted.schema)
     answer = {"value": {"v": 1, "next": {"v": 2, "next": None}}}
     assert validate(answer, adapted.schema) == [] and adapted.validate(answer) == []
-    assert adapt(schema, "anthropic").ok
-    assert any("recursive" in p for p in adapt(schema, "gemini").problems)
+    for provider in ("anthropic", "gemini"):
+        assert any("recursive" in p for p in adapt(schema, provider).problems)
+
+
+def test_a_definition_used_twice_is_not_recursion():
+    base = obj({"id": {"type": "string"}}, required=["id"])
+    defs = {"Base": base, "One": {"allOf": [{"$ref": "#/$defs/Base"}], "properties": {"one": {"type": "integer"}}}}
+    child = {"type": "object", "allOf": [{"$ref": "#/$defs/Base"}], "properties": {"parent": {"$ref": "#/$defs/Base"}}, "$defs": defs}
+    both = obj({"x": {"allOf": [{"$ref": "#/$defs/Base"}], "oneOf": [{"$ref": "#/$defs/One"}, {"type": "null"}]}}, **{"$defs": defs})
+    for provider in ("openai", "anthropic", "gemini"):
+        assert adapt(child, provider).ok
+        assert adapt(child, provider).schema["properties"]["parent"] is not None
+        adapted = adapt(both, provider)
+        assert adapted.ok and adapted.parse('{"x": {"id": "a", "one": 1}}') == ({"x": {"id": "a", "one": 1}}, [])
+
+
+def test_a_schema_that_is_too_deep_is_refused():
+    deep = {"type": "string"}
+    for _ in range(1500):
+        deep = {"type": "object", "properties": {"x": deep}}
+    chain = {f"D{i}": obj({"x": {"$ref": f"#/$defs/D{i + 1}"}}) for i in range(1500)}
+    for schema in (deep, obj({"x": {"$ref": "#/$defs/D0"}}, **{"$defs": {**chain, "D1500": {"type": "string"}}})):
+        for provider in ("openai", "anthropic", "gemini"):
+            with pytest.raises(ValueError, match="nested too deeply"):
+                adapt(schema, provider)
+
+
+def test_every_kind_of_recursion_is_a_problem_for_anthropic():
+    chain = {"A": obj({"b": {"$ref": "#/$defs/B"}}), "B": obj({"a": {"type": "array", "items": {"$ref": "#/$defs/A"}}})}
+    for schema in (obj({"a": {"$ref": "#/$defs/A"}}, **{"$defs": chain}), obj({"child": {"$ref": "#"}}),
+                   obj({"n": {"$ref": "#/$defs/N"}}, **{"$defs": {"N": obj({"root": {"$ref": "#"}})}})):
+        assert len(adapt(schema, "anthropic").problems) == 1 and adapt(schema, "openai").ok
+    twice = obj({"x": {"$ref": "#/$defs/P"}, "y": {"$ref": "#/$defs/P"}}, **{"$defs": {"P": obj({"z": {"type": "integer"}})}})
+    assert adapt(twice, "anthropic").ok
+
+
+def test_a_root_written_into_a_definition_leaves_its_definitions_behind():
+    schema = obj({"n": {"$ref": "#/$defs/N"}}, **{"$defs": {"N": obj({"up": {"$ref": "#", "description": "The whole."}})}})
+    adapted = adapt(schema, "openai")
+    assert adapted.ok and json.dumps(adapted.schema).count('"$defs"') == 1
+    assert adapted.parse('{"n": {"up": {"n": null}}}') == ({"n": {"up": {}}}, [])
 
 
 def test_references_that_lead_nowhere_are_errors():
@@ -516,11 +593,113 @@ def test_malformed_maps_are_reported_not_repaired(entries):
 
 
 @pytest.mark.parametrize("schema, provider", [
-    ({"type": "object"}, "openai"), ({"type": "object", "additionalProperties": True}, "anthropic"), ({}, "openai"),
-    (True, "openai"), ({"type": "array"}, "openai"), ({"enum": [{"x": 1}]}, "openai"), (obj({}, required=["x"]), "gemini"),
+    ({"type": "object"}, "openai"), ({"type": "object", "additionalProperties": True}, "anthropic"),
+    ({"type": "object", "additionalProperties": {}}, "gemini"), ({}, "openai"), ({}, "anthropic"), ({"minimum": 1}, "gemini"),
+    (True, "openai"), (True, "gemini"), ({"properties": {}}, "openai"), ({"properties": {}}, "gemini"),
+    ({"type": "array"}, "openai"), ({"type": "array", "items": {}}, "gemini"), ({"enum": [{"x": 1}]}, "openai"),
+    (obj({}, required=["x"]), "gemini"), ({"additionalProperties": {"type": "string"}}, "gemini"),
 ])
 def test_what_a_provider_cannot_express_is_a_problem(schema, provider):
-    assert not adapt(obj({"a": schema}), provider).ok
+    adapted = adapt(obj({"a": schema}), provider)
+    assert not adapted.ok and (provider != "gemini" or "additionalProperties" not in adapted.schema["properties"]["a"])
+
+
+def test_items_of_any_type_can_be_sent_to_anthropic():
+    for schema in ({"type": "array"}, {"type": "array", "items": {}}, {"type": "array", "items": True}):
+        assert prop(schema, "anthropic") == {"type": "array"} and adapt(obj({"a": schema}), "anthropic").ok
+
+
+def test_objects_list_their_properties_even_when_there_are_none():
+    empty = {"type": "object", "additionalProperties": False}
+    assert prop(empty, "openai") == {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+    assert prop(empty, "anthropic") == {"type": "object", "properties": {}, "additionalProperties": False}
+    assert prop(empty, "gemini") == {"type": "object"}
+
+
+def test_listed_properties_make_an_object_with_a_note():
+    for provider in ("openai", "anthropic", "gemini"):
+        adapted = adapt({"properties": {"a": {"type": "string"}}}, provider)
+        assert adapted.schema["type"] == "object" and any("only an object" in str(change) for change in adapted.changes)
+
+
+def test_maps_for_gemini_are_lists_too():
+    schema = obj({"m": {"type": "object", "additionalProperties": {"type": "integer"}, "minProperties": 1, "maxProperties": 2},
+                  "n": {"anyOf": [{"type": "null"}, {"type": "object", "additionalProperties": {"type": "string"}}]}},
+                 additionalProperties={"type": "string"})
+    adapted = adapt(schema, "gemini")
+    assert adapted.ok and "additionalProperties" not in json.dumps(adapted.schema)
+    entry = {"type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "integer"}},
+             "required": ["key", "value"], "propertyOrdering": ["key", "value"]}
+    assert adapted.schema["properties"]["m"] == {"type": "array", "items": entry, "minItems": 1, "maxItems": 2}
+    assert adapted.schema["properties"]["n"]["nullable"] is True
+    answer = {"m": [{"key": "a", "value": 1}], "n": [{"key": "b", "value": "c"}]}
+    assert adapted.parse(json.dumps(answer)) == ({"m": {"a": 1}, "n": {"b": "c"}}, [])
+    assert adapted.parse('{"n": null}') == ({"n": None}, [])
+    assert adapted.parse('{"m": []}')[1][0].keyword == "minProperties"
+
+
+def test_nullable_options_for_gemini_are_adapted_once():
+    pairs = {"type": "object", "additionalProperties": {"type": "integer"}}
+    schema = {"title": "T", "description": "Outer.", "anyOf": [
+        {"type": "null", "description": "not known"},
+        {"type": "array", "description": "Inner.", "prefixItems": [pairs, {"type": "string"}], "minItems": 1}]}
+    adapted = adapt(obj({"a": schema}), "gemini")
+    sent = adapted.schema["properties"]["a"]
+    assert "x-brillq" not in json.dumps(sent) and sent["description"].count("prefixItems") == 1
+    assert sent["title"] == "T" and sent["description"].startswith("Outer. Inner.") and "null: not known" in sent["description"]
+    assert adapted.parse('{"a": [[{"key": "k", "value": 1}], "x"]}') == ({"a": [{"k": 1}, "x"]}, [])
+
+
+def test_options_for_gemini_stay_in_step_with_their_originals():
+    listed = {"type": "array", "items": obj({"key": {"type": "string"}, "value": {"type": "string"}}, required=["key", "value"])}
+    schema = {"anyOf": [
+        {"const": None},
+        obj({"kind": {"type": "string", "not": {"const": "b"}}, "tags": {"type": "object", "additionalProperties": {"type": "string"}}}),
+        obj({"kind": {"type": "string"}, "tags": listed})]}
+    adapted = adapt(schema, "gemini")
+    pair = {"key": "x", "value": "y"}
+    assert adapted.ok and len(adapted.schema["anyOf"]) == 2
+    assert adapted.parse(json.dumps({"kind": "a", "tags": [pair]})) == ({"kind": "a", "tags": {"x": "y"}}, [])
+    assert adapted.parse(json.dumps({"kind": "b", "tags": [pair]})) == ({"kind": "b", "tags": [pair]}, [])
+
+
+def test_nulls_do_not_hide_the_option_an_answer_was_written_for():
+    schema = {"type": "array", "items": {"anyOf": [obj({"c": {"type": "string"}}, required=["c"]),
+                                                   {"type": "object", "additionalProperties": {"type": ["string", "null"]}}]}}
+    answer = [[{"key": "x", "value": None}, {"key": "y", "value": None}], {"c": "a"}]
+    assert adapt(schema, "gemini").parse(json.dumps(answer)) == ([{"x": None, "y": None}, {"c": "a"}], [])
+
+
+@pytest.mark.parametrize("schema", [{"type": "null"}, {"const": None}, {"enum": [None]}, {"anyOf": [{"type": "null"}]}])
+def test_only_null_is_a_problem_for_gemini(schema):
+    assert adapt(obj({"a": schema}), "gemini").problems == ["/properties/a: a value that is always null cannot be expressed for gemini"]
+    assert adapt(obj({"a": schema}), "openai").ok and adapt(obj({"a": schema}), "anthropic").ok
+
+
+def test_values_follow_the_keywords_next_to_them():
+    mixed = {"type": ["string", "null"], "enum": ["a", None, 3, "bcd"], "maxLength": 2}
+    assert prop(mixed, "openai")["enum"] == ["a", None]
+    assert prop(mixed, "anthropic") == {"enum": ["a", None]}
+    assert prop(mixed, "gemini") == {"type": "string", "nullable": True, "enum": ["a"], "maxLength": 2}
+    assert prop({"type": "string", "const": "a", "title": "A"}, "anthropic") == {"const": "a", "title": "A"}
+    options = {"enum": ["a", 1], "anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "boolean"}]}
+    assert prop(options, "anthropic") == {"anyOf": [{"enum": ["a"]}, {"enum": [1]}]}
+    for provider in ("openai", "anthropic", "gemini"):
+        assert adapt(obj({"a": options}), provider).ok
+        assert "contradict" in adapt(obj({"a": {"type": "string", "enum": [1, 2]}}), provider).problems[0]
+        assert "contradict" in adapt(obj({"a": {"type": "string", "const": 3}}), provider).problems[0]
+
+
+def test_a_list_with_one_type_is_a_plain_type():
+    for provider in ("openai", "anthropic", "gemini"):
+        assert prop({"type": ["integer"]}, provider, required=["a"]) == {"type": "integer"}
+
+
+def test_patterns_that_look_around_are_described_for_openai():
+    ahead, plain = {"type": "string", "pattern": "^(?!x)[a-z]+$"}, {"type": "string", "pattern": r"^[(?!]\d$"}
+    assert "pattern" not in prop(ahead, "openai") and "(?!x)" in prop(ahead, "openai")["description"]
+    assert "pattern" not in prop({"type": "string", "pattern": r"(a)\1"}, "openai")
+    assert prop(plain, "openai")["pattern"] == plain["pattern"]
 
 
 def test_extra_properties_and_impossible_ones():
@@ -652,7 +831,17 @@ def _encodings(value, sent, root):
         yield out
 
 
-@pytest.mark.parametrize("provider", ["openai", "anthropic"])
+def _with_null_options(node):
+    """A Gemini schema as plain JSON Schema: ``nullable`` becomes an option for null."""
+    if isinstance(node, list):
+        return [_with_null_options(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    out = {key: _with_null_options(value) for key, value in node.items() if key != "nullable"}
+    return {"anyOf": [out, {"type": "null"}]} if node.get("nullable") is True else out
+
+
+@pytest.mark.parametrize("provider", ["openai", "anthropic", "gemini"])
 def test_every_valid_value_can_be_sent_and_comes_back_valid(provider):
     checked = 0
     for seed in range(700):
@@ -673,7 +862,8 @@ def test_every_valid_value_can_be_sent_and_comes_back_valid(provider):
             value = _instance(rng, schema, schema)
             if validate(value, schema):
                 continue
-            ways = list(_encodings({"value": value} if adapted.wrapped else value, adapted.schema, adapted.schema))
+            sent = _with_null_options(adapted.schema) if provider == "gemini" else adapted.schema
+            ways = list(_encodings({"value": value} if adapted.wrapped else value, sent, sent))
             assert ways, (seed, value, schema, adapted.schema)
             assert any(not adapted.parse(json.dumps(way))[1] for way in ways), (seed, value, schema, ways)
             checked += 1
