@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import functools
 import ipaddress
 import math
 import re
@@ -12,6 +11,8 @@ from datetime import date, datetime
 from fractions import Fraction
 from typing import Any
 from urllib.parse import unquote
+
+from .patterns import compile_pattern, is_pattern
 
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _URI = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*:[^\s]*")
@@ -31,44 +32,6 @@ class Error:
 
     def __str__(self) -> str:
         return f"{self.path or '$'}: {self.message}"
-
-
-_PATTERN_PART = re.compile(r"\\[dDwW]|\\.|\(\?<(?=[A-Za-z_])|\[\^?|\]|\$", re.S)
-
-
-@functools.lru_cache(maxsize=512)
-def compile_pattern(pattern: str) -> re.Pattern[str]:
-    """A JSON Schema pattern (the ECMAScript dialect) as a Python one.
-
-    ``$`` matches only at the very end, ``\\d`` and ``\\w`` only ASCII, and
-    named groups are written ``(?<name>...)``.
-    """
-    in_class = False
-
-    def translate(match: re.Match[str]) -> str:
-        nonlocal in_class
-        part = match.group(0)
-        if part[0] == "[":
-            if in_class:
-                return part.replace("[", r"\[")
-            in_class = True
-        elif part == "]":
-            in_class = False
-        elif part == "$" and not in_class:
-            return r"\Z"
-        elif part == "(?<" and not in_class:
-            return "(?P<"
-        elif part in (r"\d", r"\w"):
-            inner = "0-9" if part == r"\d" else "A-Za-z0-9_"
-            return inner if in_class else f"[{inner}]"
-        elif part in (r"\D", r"\W") and not in_class:
-            return "[^0-9]" if part == r"\D" else "[^A-Za-z0-9_]"
-        return part
-
-    try:
-        return re.compile(_PATTERN_PART.sub(translate, pattern))
-    except re.error as error:
-        raise ValueError(f"the pattern {pattern!r} cannot be checked: {error}") from None
 
 
 def _check_format(fmt: str, value: str) -> bool:
@@ -99,8 +62,7 @@ def _check_format(fmt: str, value: str) -> bool:
         if fmt == "duration":
             return bool(_DURATION.fullmatch(value))
         if fmt == "regex":
-            compile_pattern(value)
-            return True
+            return is_pattern(value)
     except ValueError:
         return False
     return True

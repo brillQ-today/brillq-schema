@@ -260,7 +260,7 @@ def test_validator_agrees_with_the_specification(schema, valid, invalid):
     ({"$ref": "#/$defs/Missing"}, "points to nothing"),
     ({"$ref": "other.json"}, "only local references"),
     ({"$ref": "#"}, "leads back to itself"),
-    ({"pattern": r"\p{L}"}, "cannot be checked"),
+    ({"pattern": r"\p{Script=Greek}"}, "cannot be checked"),
 ])
 def test_schema_that_cannot_be_checked_is_an_error_not_a_pass(schema, message):
     with pytest.raises(ValueError, match=message):
