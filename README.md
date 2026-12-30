@@ -89,6 +89,8 @@ brillq-schema demo --report demo.html
 
 <p align="center">
   <picture>
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/measured-phone-dark.svg">
+    <source media="(max-width: 700px)" srcset="docs/measured-phone-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
     <img src="docs/measured-light.svg" alt="At least 74 of 100 real schemas keep every answer right, with each of the three providers. Every answer right with OpenAI (4,902 real schemas and their marked answers): adapted by brillQ Schema 74.3%, the provider&#x27;s SDK and jsonschema 53.9%. With Anthropic (4,902 real schemas and their marked answers): adapted by brillQ Schema 75.2%, the provider&#x27;s SDK and jsonschema 60.2%. With Gemini (4,902 real schemas and their marked answers): adapted by brillQ Schema 78.8%, the provider&#x27;s SDK and jsonschema 32.3%. Not possible: schemas that a provider cannot express, such as objects with arbitrary properties. The tool says so before anything is sent." width="100%">
   </picture>
