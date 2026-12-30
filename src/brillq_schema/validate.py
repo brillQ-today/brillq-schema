@@ -1,4 +1,9 @@
-"""A JSON Schema validator (draft 2020-12 core and validation vocabularies), standard library only."""
+"""A JSON Schema validator (draft 2020-12 core, validation and format vocabularies), standard library only.
+
+A ``$schema`` that names draft 4, 6, 7 or 2019-09 brings back the rules that were different then: identifiers,
+references next to other keywords, items by position, exclusive bounds as flags, 1.0 as no integer. Keywords that
+came later count in such a schema too: whoever wrote ``const`` into a draft 4 schema meant it.
+"""
 
 from __future__ import annotations
 
