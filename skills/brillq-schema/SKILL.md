@@ -2,7 +2,7 @@
 name: brillq-schema
 description: Make one JSON Schema work for structured outputs and tool calling with OpenAI, Anthropic and Gemini using brillq-schema, and validate model answers against the full schema. Use when defining structured outputs or tool parameters, when a provider rejects a schema, when switching providers, or when answers must be checked for constraints the provider ignores.
 license: Apache-2.0
-compatibility: Requires Python 3.10+ and the brillq-schema package (pip install brillq-schema).
+compatibility: Requires Python 3.10+ and the brillq-schema package (pip install git+https://github.com/brillQ824/brillq-schema).
 ---
 
 # One schema for every provider
