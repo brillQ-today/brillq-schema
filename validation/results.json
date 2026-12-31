@@ -1,5 +1,5 @@
 {
- "measured": "2026-12-30",
+ "measured": "2026-12-31",
  "half": "held-out",
  "sources": [
   {
@@ -1507,6 +1507,13 @@
        "percent": 76.45,
        "low": 75.33,
        "high": 77.54
+      },
+      "of these, within the limits of every model": {
+       "count": 4327,
+       "of": 4327,
+       "percent": 100.0,
+       "low": 99.91,
+       "high": 100.0
       }
      },
      "problems": {
@@ -1514,8 +1521,9 @@
       "a value of any type cannot be expressed for openai": 523,
       "an array with items of any type cannot be expressed for openai": 312,
       "a required property is not listed in properties": 83,
-      "enum_values N exceeds the OpenAI limit of N": 12,
+      "enum_values N exceeds the OpenAI limit of N": 11,
       "the parts of this schema contradict each other, so no value can satisfy it": 4,
+      "enum with N values and N characters exceeds the OpenAI limit of N characters for more than N values": 3,
       "no value can satisfy any option of anyOf": 2,
       "the reference points to nothing in the schema": 2,
       "characters N exceeds the OpenAI limit of N": 1,
@@ -1791,6 +1799,13 @@
        "percent": 78.14,
        "low": 77.05,
        "high": 79.2
+      },
+      "of these, within the limits of every model": {
+       "count": 4135,
+       "of": 4423,
+       "percent": 93.49,
+       "low": 92.72,
+       "high": 94.18
       }
      },
      "problems": {
@@ -2039,28 +2054,35 @@
        "high": 33.57
       },
       "adapted by brillq-schema": {
-       "count": 3863,
+       "count": 3872,
        "of": 4902,
-       "percent": 78.8,
-       "low": 77.64,
-       "high": 79.93
+       "percent": 78.99,
+       "low": 77.83,
+       "high": 80.11
       }
      },
      "adapt": {
-      "ok": 4249,
-      "problems": 1407,
+      "ok": 4260,
+      "problems": 1396,
       "refused": 4,
       "without a problem": {
-       "count": 4249,
+       "count": 4260,
        "of": 5660,
-       "percent": 75.07,
-       "low": 73.93,
-       "high": 76.18
+       "percent": 75.27,
+       "low": 74.12,
+       "high": 76.37
+      },
+      "of these, within the limits of every model": {
+       "count": 4260,
+       "of": 4260,
+       "percent": 100.0,
+       "low": 99.91,
+       "high": 100.0
       }
      },
      "problems": {
       "an object with arbitrary properties cannot be expressed for gemini": 695,
-      "a value of any type cannot be expressed for gemini": 540,
+      "a value of any type cannot be expressed for gemini": 527,
       "an array with items of any type cannot be expressed for gemini": 311,
       "the recursive reference cannot be expressed for gemini": 183,
       "a required property is not listed in properties": 82,
@@ -2081,25 +2103,25 @@
        "high": 92.74
       },
       "Github_easy": {
-       "count": 834,
+       "count": 836,
        "of": 985,
-       "percent": 84.67,
-       "low": 82.29,
-       "high": 86.78
+       "percent": 84.87,
+       "low": 82.5,
+       "high": 86.98
       },
       "Github_hard": {
-       "count": 256,
+       "count": 260,
        "of": 602,
-       "percent": 42.52,
-       "low": 38.64,
-       "high": 46.51
+       "percent": 43.19,
+       "low": 39.29,
+       "high": 47.18
       },
       "Github_medium": {
-       "count": 753,
+       "count": 755,
        "of": 1004,
-       "percent": 75.0,
-       "low": 72.23,
-       "high": 77.58
+       "percent": 75.2,
+       "low": 72.44,
+       "high": 77.77
       },
       "Github_trivial": {
        "count": 179,
@@ -2137,11 +2159,11 @@
        "high": 97.85
       },
       "JsonSchemaStore": {
-       "count": 120,
+       "count": 123,
        "of": 238,
-       "percent": 50.42,
-       "low": 44.11,
-       "high": 56.71
+       "percent": 51.68,
+       "low": 45.36,
+       "high": 57.95
       },
       "Kubernetes": {
        "count": 385,
@@ -2189,8 +2211,8 @@
         "high": 1.22
        },
        "adapted schema": {
-        "count": 4249,
-        "of": 4249,
+        "count": 4260,
+        "of": 4260,
         "percent": 100.0,
         "low": 99.91,
         "high": 100.0
@@ -2205,8 +2227,8 @@
         "high": 1.28
        },
        "adapted schema": {
-        "count": 4249,
-        "of": 4249,
+        "count": 4260,
+        "of": 4260,
         "percent": 100.0,
         "low": 99.91,
         "high": 100.0
@@ -2215,8 +2237,8 @@
      },
      "valid instances": {
       "that can be written": {
-       "count": 5340,
-       "of": 5341,
+       "count": 5354,
+       "of": 5355,
        "percent": 99.98,
        "low": 99.89,
        "high": 100.0
@@ -2226,11 +2248,11 @@
       },
       "of these with a stray space in a listed name": 0,
       "come back": {
-       "same": 5340
+       "same": 5354
       },
       "wrongly reported": {
        "count": 1,
-       "of": 5340,
+       "of": 5354,
        "percent": 0.02,
        "low": 0.0,
        "high": 0.11
@@ -2238,15 +2260,15 @@
      },
      "invalid instances": {
       "that the provider's schema lets through": {
-       "count": 1008,
-       "of": 8212,
-       "percent": 12.27,
-       "low": 11.58,
-       "high": 13.0
+       "count": 1011,
+       "of": 8245,
+       "percent": 12.26,
+       "low": 11.57,
+       "high": 12.99
       },
       "reported": {
-       "count": 8197,
-       "of": 8212,
+       "count": 8230,
+       "of": 8245,
        "percent": 99.82,
        "low": 99.7,
        "high": 99.89
@@ -2254,7 +2276,7 @@
       "mistake has no form in the provider's schema": 15,
       "missed": {
        "count": 0,
-       "of": 8212,
+       "of": 8245,
        "percent": 0.0,
        "low": 0.0,
        "high": 0.05

@@ -14,7 +14,7 @@ from brillq_schema.cli import main
 
 PROG = "brillq-schema"
 DEBUG = "BRILLQ_DEBUG"
-PHRASES = ['Every constraint still enforced']
+PHRASES = ['Every constraint enforced or checked']
 ESCAPE = "\x1b["
 
 

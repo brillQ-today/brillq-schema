@@ -39,7 +39,7 @@ These follow from how the library works. They are not vulnerabilities, and the [
 
 - **Schemas have to come from someone you trust.** A `pattern` that repeats a repetition, such as `^(a+)+$`, can take very long on a text that was made for it, because Python's regular expressions work that way. Avoid such patterns where strangers write the text.
 - **A constraint in a description is a request to the model.** Only `validate` and `parse` enforce it.
-- **Providers change what they accept.** A schema that was adapted correctly can be rejected after such a change; the answer is still checked against your original.
+- **Providers change what they accept.** The rules are compared every week with what the providers publish. In between, a schema that was adapted correctly can be rejected after such a change; the answer is still checked against your original.
 
 ## Where the code comes from
 

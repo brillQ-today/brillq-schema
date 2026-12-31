@@ -14,7 +14,7 @@ compatibility: Requires Python 3.10+ and the brillq-schema package (pip install 
    ```bash
    brillq-schema check schema.json
    ```
-   Fix anything listed as a problem (for example recursion for Anthropic or Gemini) before going further.
+   Fix anything listed as a problem (for example recursion for Anthropic or Gemini) before going further. A line that begins with `~` is a warning: only some models of that provider refuse it.
 3. In code, send the adapted schema:
    ```python
    from brillq_schema import adapt
@@ -27,7 +27,8 @@ compatibility: Requires Python 3.10+ and the brillq-schema package (pip install 
 
 ## Rules
 
-- Never trust the provider alone for constraints that were moved into descriptions; always run `parse` or `validate`.
+- Never trust the provider alone for constraints that were moved into descriptions; always run `parse` or `validate`. A described constraint is a request to the model, nothing more.
+- If a provider refuses a schema that `check` calls ok, its rules have probably changed: `python validation/rules.py` in the repository compares them with what the providers publish.
 - Keep the original schema in the repository; adapted schemas are generated.
 
 ## Show the result to a person

@@ -22,10 +22,10 @@ from ._console import (
 from .adapt import adapt
 
 NAME = "brillQ Schema"
-TAGLINE = "One JSON Schema, every model provider. No constraint lost on the way."
+TAGLINE = "One JSON Schema, every model provider. Every constraint enforced, checked or reported."
 COMMANDS = [
     ("brillq-schema demo", "a short tour on built-in sample data, no setup needed"),
-    ("brillq-schema check order.schema.json", "what each provider changes or drops"),
+    ("brillq-schema check order.schema.json", "what each provider changes and what it cannot express"),
     ("brillq-schema adapt order.schema.json --provider openai", "the version one provider accepts"),
     ("brillq-schema validate answer.json --schema order.schema.json --provider openai", "check an answer"),
     ("brillq-schema --help", "every command and option"),
@@ -84,7 +84,7 @@ def run(report: str | None = None) -> int:
     for error in errors:
         bad(f"a wrong answer is caught: {error.path} {error.message}")
 
-    verdict("One schema in your code. Three providers. Every constraint still enforced.")
+    verdict("One schema in your code. Three providers. Every constraint enforced or checked.")
     if report:
         from . import visual
 

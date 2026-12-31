@@ -1,0 +1,63 @@
+name: Provider rules
+
+# Compares the rules in src/brillq_schema/adapt.py with what OpenAI, Anthropic and Google publish today, and gives every
+# adapted real schema to the latest SDKs. A red run means that a rule differs: the summary names the rule, what is published
+# and what the library goes by.
+on:
+  push:
+    branches: [main]
+    paths: ["src/brillq_schema/adapt.py", "validation/rules.py", "validation/referees.py", ".github/workflows/providers.yml"]
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: providers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  published:
+    name: The published rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: python -m pip install -e .
+      - name: Compare
+        run: |
+          set -o pipefail
+          result=0
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          python validation/rules.py | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+
+  sdks:
+    name: The latest SDKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install the packages of validation/requirements.txt in their latest versions
+        run: |
+          sed -n '/^# What these packages need/q; s/==.*//p' validation/requirements.txt > latest.txt
+          cat latest.txt
+          python -m pip install -e . -r latest.txt
+      - name: Compare
+        run: |
+          set -o pipefail
+          result=0
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          python validation/rules.py --schemas | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"

@@ -66,6 +66,8 @@ def _main(argv: list[str] | None = None) -> int:
             echo(_dump(adapted.schema))
         for change in adapted.changes:
             echo(f"changed {change}", file=sys.stderr)
+        for warning in adapted.warnings:
+            echo(f"warning {warning}", file=sys.stderr)
         for problem in adapted.problems:
             echo(f"PROBLEM {problem}", file=sys.stderr)
         return 1 if adapted.problems else 0
@@ -79,7 +81,7 @@ def _main(argv: list[str] | None = None) -> int:
 
             save_report(args.report, visual.draw(results), visual.report(results))
         for provider, adapted in results.items():
-            report[provider] = {"changes": [str(c) for c in adapted.changes], "problems": adapted.problems}
+            report[provider] = {"changes": [str(c) for c in adapted.changes], "warnings": adapted.warnings, "problems": adapted.problems}
         if args.json:
             echo(_dump(report))
         else:
@@ -88,6 +90,8 @@ def _main(argv: list[str] | None = None) -> int:
                 echo(f"{provider}: {len(data['changes'])} change(s), {status}")
                 for line in data["changes"]:
                     echo(f"  - {line}")
+                for line in data["warnings"]:
+                    echo(f"  ~ {line}")
                 for line in data["problems"]:
                     echo(f"  ! {line}")
         return 1 if any(d["problems"] for d in report.values()) else 0

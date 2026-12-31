@@ -85,7 +85,7 @@ def _provider(provider: str, schema: Any, tests: list[dict[str, Any]], reference
         return {**out, "adapt": "crash", "detail": [f"{type(error).__name__}: {error}"]}
     if adapted.problems:
         return {**out, "adapt": "problems", "detail": adapted.problems}
-    out.update({"adapt": "ok", "referees": verdicts(provider, adapted.schema), "trips": []})
+    out.update({"adapt": "ok", "warned": adapted.warnings, "referees": verdicts(provider, adapted.schema), "trips": []})
     encoder = Encoder(as_json_schema(adapted.schema) if provider == "gemini" else adapted.schema)
     listed = set(_names(schema, "properties"))
     for test in tests:
@@ -210,7 +210,8 @@ def _summary(rows: list[dict[str, Any]], provider: str) -> dict[str, Any]:
             "prepared by the SDK": share(sum(_sdk_right(part["sdk"]) for part in tested), len(tested)),
             "prepared by the SDK, answer checked by jsonschema": share(sum(_sdk_checked(part["sdk"]) for part in tested), len(tested)),
             "adapted by brillq-schema": share(sum(map(_right, tested)), len(tested))},
-        "adapt": {**_count(part["adapt"] for part in parts), "without a problem": share(len(fine), len(parts))},
+        "adapt": {**_count(part["adapt"] for part in parts), "without a problem": share(len(fine), len(parts)),
+                  "of these, within the limits of every model": share(sum(not part["warned"] for part in fine), len(fine))},
         "problems": _count(kind for part in parts if part["adapt"] != "ok" for kind in {_kind(text) for text in part["detail"]}),
         "without a problem by collection": {
             name: share(sum(part["adapt"] == "ok" for other, part in zip(names, parts) if other == name), names.count(name))

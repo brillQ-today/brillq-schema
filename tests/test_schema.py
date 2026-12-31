@@ -68,7 +68,9 @@ def test_openai_rules():
     assert schema["additionalProperties"] is False
     assert schema["required"] == list(schema["properties"])
     assert schema["properties"]["email"]["type"] == ["string", "null"]
-    assert schema["properties"]["priority"]["enum"] == [1, 2, 3, None]
+    assert schema["properties"]["priority"]["anyOf"] == [{"type": "integer", "enum": [1, 2, 3]}, {"type": "null"}]
+    assert schema["properties"]["status"] == {"type": "string", "enum": ["new", "paid"]}
+    assert schema["properties"]["kind"] == {"type": "string", "const": "order"}
     assert "format" not in schema["properties"]["website"] and "uri" in schema["properties"]["website"]["description"]
     assert "Constraints: items must be unique." in schema["properties"]["tags"]["description"]
     assert schema["properties"]["shipping"]["anyOf"][1] == {"type": "null"}

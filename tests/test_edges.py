@@ -80,13 +80,22 @@ def test_positions_of_any_type():
     assert old_style["items"] == {"anyOf": [{"type": "string"}, {"type": "integer"}]}
 
 
-@pytest.mark.parametrize(("schema", "words"), [
-    ({"const": [1, 2]}, "always [1, 2]"),
-    ({"enum": [1, "a"]}, 'one of [1, "a"]'),
+def test_a_list_as_the_only_value_is_described_for_gemini():
+    node, _ = adapted_field({"const": [1, 2]}, "gemini")
+    assert "type" not in node and "enum" not in node and "always [1, 2]" in node["description"]
+
+
+@pytest.mark.parametrize(("provider", "options"), [
+    ("openai", [{"type": "string", "enum": ["auto"]}, {"type": "integer", "enum": [1, 2]}, {"type": "null"}]),
+    ("gemini", [{"type": "string", "enum": ["auto"]}, {"type": "integer", "description": "Constraints: one of [1, 2]."}]),
 ])
-def test_values_of_mixed_types_have_no_type_for_gemini(schema, words):
-    node, _ = adapted_field(schema, "gemini")
-    assert "type" not in node and "enum" not in node and words in node["description"]
+def test_values_of_several_types_become_one_option_for_each_type(provider, options):
+    node, result = adapted_field({"enum": ["auto", 1, 2, None]}, provider)
+    assert result.ok and node["anyOf"] == options and node.get("nullable") is (True if provider == "gemini" else None)
+    for value, right in (("auto", True), (2, True), (None, True), (3, False), ("on", False)):
+        assert (not result.parse(json.dumps({"a": value}))[1]) is right
+    fixed, result = adapted_field({"type": ["string", "integer"], "const": "x"}, provider)
+    assert result.ok and len(fixed["anyOf"]) == 1 and not result.parse('{"a": "x"}')[1] and result.parse('{"a": 1}')[1]
 
 
 def test_an_optional_constant_keeps_its_description():

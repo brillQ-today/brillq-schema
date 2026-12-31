@@ -12,7 +12,7 @@ Problems, ideas, measurements and pull requests are welcome, in English or Polis
 ## Good places to start
 
 - **A schema that a provider rejects after `adapt`**, with the provider's message.
-- **A keyword that a provider begins to support**, with a link to its documentation (`adapt.py`).
+- **A rule that a provider changed**, with a link to its documentation (`adapt.py`). `python validation/rules.py` shows what the providers publish today.
 - **An answer that comes back in another shape** than the original schema wants.
 
 ## Set up

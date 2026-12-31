@@ -12,24 +12,33 @@ Rules (December 2026):
   ``exclusiveMinimum``, ``exclusiveMaximum``; array ``minItems``,
   ``maxItems``; ``enum``, ``const``, ``anyOf``, ``$ref`` and ``$defs``
   (recursion allowed). Limits: 5000 properties and 10 levels of objects in
-  the root and in each definition, 1000 enum values, 120,000 characters of
-  names and values.
+  the root and in each definition, 1000 enum values, 15,000 characters in one
+  enum with more than 250 values, 120,000 characters of names and values.
+  Characters are those of Unicode, and only strings have them; null is a value.
 * Anthropic structured outputs and strict tools (the documented rules and
   those of the official SDK): ``additionalProperties`` is false; ``type``,
   ``anyOf``, ``$ref``, ``$defs``, ``properties``, ``required``, ``items`` are
   kept, and ``enum`` and ``const`` with simple values, but without a ``type``
   next to them; string formats date-time, time, date, duration, email,
   hostname, uri, ipv4, ipv6, uuid; ``minItems`` only 0 or 1; no recursion.
+  Models up to version 5.5 take at most 24 optional properties and 16 with
+  ``anyOf`` or several types in one request; for later ones no number is
+  published.
 * Gemini ``responseSchema`` (an OpenAPI 3.0 subset): every schema has one
   ``type`` or ``anyOf``; no ``$ref`` (definitions are inlined, so no
   recursion), no ``additionalProperties``, ``nullable`` instead of a null
   type, string-only ``enum``, no exclusive bounds or ``multipleOf``,
-  every array names its ``items``, ``propertyOrdering`` for key order.
+  every array names its ``items``, ``propertyOrdering`` for key order. No
+  limits of size are published.
 
-Keywords a provider does not accept are not lost: they are written into the
-description as plain instructions, and :meth:`Adapted.validate` checks the
-answer against the full original schema. Objects are closed: a property that
-the original schema does not name cannot be given. Where the adapted schema
+``validation/rules.py`` compares these rules with what the providers publish.
+
+Each constraint ends in one of three ways. The provider enforces it, because
+it stands in the adapted schema. Or it is written into the description as a
+plain instruction, and :meth:`Adapted.validate` checks the answer against the
+full original schema. Or the provider has no form for it, and ``problems``
+names the place and the reason. Objects are closed: a property that the
+original schema does not name cannot be given. Where the adapted schema
 forbids more than that, ``changes`` or ``problems`` has a note.
 """
 
@@ -75,6 +84,9 @@ GEMINI_KEYS = COMMON | {"format", "nullable", "properties", "required", "items",
                         "minLength", "maxLength", "pattern", "minimum", "maximum", "minProperties",
                         "maxProperties", "anyOf", "propertyOrdering", "default", "example"}
 OPENAI_LIMITS = {"properties": 5000, "depth": 10, "enum_values": 1000, "characters": 120_000}
+OPENAI_LONG_ENUM = {"values": 250, "characters": 15_000}  # an enum with more values has at most these characters
+# Of the models up to version 5.5, for all strict schemas of one request together.
+ANTHROPIC_EARLIER_LIMITS = {"optional": 24, "unions": 16}
 # References written out can multiply without end; a schema of this size is beyond what any provider takes.
 MAX_PARTS = 20_000
 MAX_READABLE = 200  # parts of one hint in a description; references beyond that are only named
@@ -102,6 +114,7 @@ class Adapted:
     original: dict[str, Any]
     changes: list[Change] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)  # what only some models of the provider refuse
     wrapped: bool = False
     plan: dict[str, Any] = field(default_factory=dict, repr=False)  # how to read the answer back
     source: dict[str, Any] = field(default_factory=dict, repr=False)  # the original with every reference in $defs
@@ -612,7 +625,7 @@ class _Adapter:
         return node
 
     def closed_values(self, node: dict[str, Any], path: str, hints: list[str]) -> dict[str, Any]:
-        """``enum`` and ``const`` with the values that the keywords next to them allow, and only simple ones."""
+        """``enum`` and ``const`` with the values that the keywords next to them allow, only simple ones, and their type."""
         key = "enum" if "enum" in node else "const"
         if key not in node or "anyOf" in node:
             return node
@@ -624,14 +637,16 @@ class _Adapter:
         elif len(fitting) < len(values):
             node[key] = fitting
             self.note(path, key, "converted", "only the values that the keywords next to it allow")
-        if self.provider == "gemini":
-            return node
         if any(isinstance(value, (dict, list)) for value in fitting):
-            self.describe(node, key, path, hints, "only simple values are kept")
+            if self.provider != "gemini":
+                self.describe(node, key, path, hints, "only simple values are kept")
         elif self.provider == "anthropic":
             for name in beside:
                 del node[name]
                 self.note(path, name, "removed", f"{key} already says it")
+        elif fitting and not _types(node):
+            node["type"] = _types_of(fitting)
+            self.note(path, "type", "added", f"that of the values of {key}")
         return node
 
     def impossible(self, node: Any) -> bool:
@@ -654,7 +669,7 @@ class _Adapter:
         types = _types(node)
         others = [t for t in types if t != "null"]
         shapes = {"object", "array"} & set(others)
-        if len(others) < 2 or not (self.provider == "gemini" or shapes):
+        if len(others) < 2 or (self.provider == "anthropic" and not shapes):
             return node
         shared = {k: v for k, v in node.items() if k in ANNOTATIONS}
         options = []
@@ -666,8 +681,8 @@ class _Adapter:
             option["type"] = kind
             if "enum" in option:
                 option["enum"] = [v for v in option["enum"] if Validator({"type": kind}).ok(v, {"type": kind})]
-                if not option["enum"]:
-                    continue
+            if not self.possible(option):
+                continue
             options.append({"type": "null"} if kind == "null" else option)
         self.note(path, "type", "converted", "one option for each type")
         return {**shared, "anyOf": options}
@@ -816,16 +831,11 @@ class _Adapter:
             value = node["const"]
             if isinstance(value, str):
                 node["enum"] = [node.pop("const")]
-                node.setdefault("type", "string")
                 self.note(path, "const", "converted", "enum with one value")
             else:
                 self.describe(node, "const", path, hints)
-                self.infer_type(node, [value])
         if "enum" in node:
             values = [v for v in node["enum"] if v is not None]
-            if len(values) < len(node["enum"]) and (not types or "null" in types):
-                node["nullable"] = True
-            self.infer_type(node, values)
             if values and all(isinstance(v, str) for v in values):
                 node["enum"] = values
             else:
@@ -833,15 +843,6 @@ class _Adapter:
         for key in ("exclusiveMinimum", "exclusiveMaximum", "multipleOf"):
             if key in node:
                 self.describe(node, key, path, hints)
-
-    @staticmethod
-    def infer_type(node: dict[str, Any], values: list[Any]) -> None:
-        if "type" in node or not values:
-            return
-        for kind in ("string", "boolean", "integer", "number"):
-            if all(Validator({"type": kind}).ok(value, {"type": kind}) for value in values):
-                node["type"] = kind
-                return
 
     def object(self, node: dict[str, Any], path: str, hints: list[str], required: list[str],
                raw: dict[str, Any]) -> dict[str, Any]:
@@ -898,11 +899,24 @@ class _Adapter:
         return converted
 
 
+def _types_of(values: list[Any]) -> Any:
+    """The ``type`` for a list of simple values: one name, or several."""
+    kinds = {kind: Validator({"type": kind}) for kind in ("string", "boolean", "integer", "number", "null")}
+    first = (next((kind for kind, validator in kinds.items() if validator.ok(value, {"type": kind})), "") for value in values)
+    found = [kind for kind in dict.fromkeys(first) if kind]
+    if "number" in found and "integer" in found:  # an integer is a number too
+        found.remove("integer")
+    return found[0] if len(found) == 1 else found
+
+
 def _nullable(schema: Any) -> Any:
+    """The schema with null allowed; next to ``enum`` as an option of its own, so that it is not one more value."""
     if not isinstance(schema, dict):
         return schema
     schema = dict(schema)
-    if "$ref" in schema or "const" in schema:
+    if None in schema.get("enum", ()) and "null" in _types(schema):
+        return schema
+    if {"$ref", "const", "enum"} & set(schema):
         wrapper: dict[str, Any] = {}
         if "description" in schema:
             wrapper["description"] = schema.pop("description")
@@ -916,32 +930,54 @@ def _nullable(schema: Any) -> Any:
         types = _types(schema)
         if "null" not in types:
             schema["type"] = [*types, "null"]
-        if "enum" in schema and None not in schema["enum"]:
-            schema["enum"] = [*schema["enum"], None]
         return schema
     return {"anyOf": [schema, {"type": "null"}]}
 
 
-def _count(schema: dict[str, Any]) -> dict[str, int]:
-    """The sizes that OpenAI limits: properties and levels of objects count apart for the root and each definition."""
-    most = {"properties": 0, "depth": 0, "enum_values": 0, "characters": sum(len(name) for name in schema.get("$defs", {}))}
-    for part in (schema, *schema.get("$defs", {}).values()):
+def _too_large(schema: dict[str, Any]) -> Iterator[str]:
+    """What exceeds the sizes that OpenAI takes: properties and levels of objects count apart for the root and each definition."""
+    definitions = schema.get("$defs", {})
+    most = {"properties": 0, "depth": 0, "enum_values": 0, "characters": sum(len(name) for name in definitions)}
+    for start, part in (("", schema), *((f"/$defs/{name}", part) for name, part in definitions.items())):
         properties = 0
-        waiting = [(part, 0)]
+        waiting = [(start, part, 0)]
         while waiting:
-            node, depth = waiting.pop()
+            path, node, depth = waiting.pop()
             if not isinstance(node, dict):
                 continue
             listed = node.get("properties", {})
             depth += "properties" in node
             properties += len(listed)
             values = node.get("enum", [])
+            characters = sum(len(value) for value in values if isinstance(value, str))
+            if len(values) > OPENAI_LONG_ENUM["values"] and characters > OPENAI_LONG_ENUM["characters"]:
+                yield (f"{path or '#'}: enum with {len(values)} values and {characters} characters exceeds the OpenAI limit of "
+                       f"{OPENAI_LONG_ENUM['characters']} characters for more than {OPENAI_LONG_ENUM['values']} values")
+            const = node.get("const")
             most["depth"] = max(most["depth"], depth)
             most["enum_values"] += len(values)
-            most["characters"] += sum(len(name) for name in listed) + sum(len(str(v)) for v in (*values, node.get("const", "")))
-            waiting += [(child, depth) for child in (*listed.values(), node.get("items"), *node.get("anyOf", []))]
+            most["characters"] += characters + sum(len(name) for name in listed) + (len(const) if isinstance(const, str) else 0)
+            waiting += [(f"{path}/properties/{name}", child, depth) for name, child in listed.items()]
+            waiting += [(f"{path}/anyOf/{index}", child, depth) for index, child in enumerate(node.get("anyOf", []))]
+            waiting.append((f"{path}/items", node.get("items"), depth))
         most["properties"] = max(most["properties"], properties)
-    return most
+    yield from (f"{key} {most[key]} exceeds the OpenAI limit of {limit}" for key, limit in OPENAI_LIMITS.items() if most[key] > limit)
+
+
+def _too_free(schema: dict[str, Any]) -> Iterator[str]:
+    """What only later models of Anthropic take: earlier ones limit the choices that a schema leaves open."""
+    counts = {"optional": 0, "unions": 0}
+    waiting: list[Any] = [schema, *schema.get("$defs", {}).values()]
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, dict):
+            listed = node.get("properties", {})
+            counts["optional"] += len(listed.keys() - set(node.get("required", [])))
+            counts["unions"] += sum("anyOf" in one or isinstance(one.get("type"), list) for one in listed.values())
+            waiting += [*listed.values(), node.get("items"), *node.get("anyOf", [])]
+    for key, what in (("optional", "optional properties"), ("unions", "properties with anyOf or several types")):
+        if counts[key] > ANTHROPIC_EARLIER_LIMITS[key]:
+            yield f"{counts[key]} {what}: models up to version 5.5 take at most {ANTHROPIC_EARLIER_LIMITS[key]} in one request"
 
 
 def _is_plain_object(root: Mapping[str, Any]) -> bool:
@@ -989,11 +1025,9 @@ def _adapted(original: dict[str, Any], provider: str, object_root: bool) -> Adap
         adapter.note("", "type", "converted", "the root was wrapped in an object with the property value")
     result = _without_marks(plan)
     if provider == "openai":
-        counts = _count(result)
-        for key, limit in OPENAI_LIMITS.items():
-            if counts[key] > limit:
-                adapter.problems.append(f"{key} {counts[key]} exceeds the OpenAI limit of {limit}")
-    return Adapted(provider, result, original, changes + adapter.changes, adapter.problems, wrapped, plan, source)
+        adapter.problems += _too_large(result)
+    warnings = list(_too_free(result)) if provider == "anthropic" else []
+    return Adapted(provider, result, original, changes + adapter.changes, adapter.problems, warnings, wrapped, plan, source)
 
 
 def _without_marks(node: Any) -> Any:
