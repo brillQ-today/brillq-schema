@@ -4,7 +4,7 @@ brillQ Schema decides whether the answer of a model may go on into your program.
 
 ## Report a vulnerability
 
-Please do not open a public issue for it. Write to [hello@brillq.today](mailto:hello@brillq.today?subject=Security%20of%20brillq-schema), or use **Report a vulnerability** on the [security page](https://github.com/brillQ824/brillq-schema/security) where GitHub shows that button.
+Please do not open a public issue for it. Write to [hello@brillq.today](mailto:hello@brillq.today?subject=Security%20of%20brillq-schema), or use **Report a vulnerability** on the [security page](https://github.com/brillQ-today/brillq-schema/security) where GitHub shows that button.
 
 A good report names the commit or version you used, the smallest input that shows the problem (made-up data, please), what happens, and what an attacker gains by it.
 
@@ -35,7 +35,7 @@ In every brillQ library also: a report page that runs a script or loads somethin
 
 ## Known limits
 
-These follow from how the library works. They are not vulnerabilities, and the [README](README.md) has more of them; ideas for narrowing them are welcome as ordinary [issues](https://github.com/brillQ824/brillq-schema/issues).
+These follow from how the library works. They are not vulnerabilities, and the [README](README.md) has more of them; ideas for narrowing them are welcome as ordinary [issues](https://github.com/brillQ-today/brillq-schema/issues).
 
 - **Schemas have to come from someone you trust.** A `pattern` that repeats a repetition, such as `^(a+)+$`, can take very long on a text that was made for it, because Python's regular expressions work that way. Avoid such patterns where strangers write the text.
 - **A constraint in a description is a request to the model.** Only `validate` and `parse` enforce it.
@@ -43,4 +43,4 @@ These follow from how the library works. They are not vulnerabilities, and the [
 
 ## Where the code comes from
 
-Install brillQ Schema from [this repository](https://github.com/brillQ824/brillq-schema). A package called `brillq-schema` in a place that this repository does not link to is not ours.
+Install brillQ Schema from [this repository](https://github.com/brillQ-today/brillq-schema). A package called `brillq-schema` in a place that this repository does not link to is not ours.

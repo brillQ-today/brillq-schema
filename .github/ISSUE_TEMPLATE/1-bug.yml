@@ -7,7 +7,7 @@ body:
       value: |
         Thank you for telling us. The schema (cut down as far as possible), the provider and its exact error message make a complete report.
 
-        Please use made-up data. A security problem does not belong here: [SECURITY.md](https://github.com/brillQ824/brillq-schema/blob/main/SECURITY.md) says how to report it.
+        Please use made-up data. A security problem does not belong here: [SECURITY.md](https://github.com/brillQ-today/brillq-schema/blob/main/SECURITY.md) says how to report it.
   - type: textarea
     id: example
     attributes:
