@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0 AND OFL-1.1"
 license-files = ["LICENSE", "src/brillq_schema/assets/OFL.txt"]
-authors = [{ name = "brillQ sp. z o.o.", email = "hello@brillq.today" }]
+authors = [{ name = "Ava Bernadeta Brill" }, { name = "brillQ sp. z o.o.", email = "hello@brillq.today" }]
 keywords = ["json schema", "structured outputs", "function calling", "tool schema", "openai", "anthropic", "gemini", "validation"]
 classifiers = [
     "Development Status :: 4 - Beta",
