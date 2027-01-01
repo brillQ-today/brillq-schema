@@ -1,7 +1,7 @@
 name: Validation
 
 # Measures the library again on the data that others made and labelled, and fails when a figure differs from
-# validation/results.json. Every source is pinned, so the figures change only with the code.
+# validation/results.json or validation/recordings.json. Every source is pinned, so the figures change only with the code.
 on:
   push:
     branches: [main]
@@ -35,5 +35,14 @@ jobs:
           result=0
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
           python validation/run.py --check | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+      - name: Compare with recorded exchanges
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          result=0
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          python validation/recordings.py --check | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           exit "$result"

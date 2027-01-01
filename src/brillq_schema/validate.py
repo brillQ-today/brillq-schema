@@ -78,6 +78,7 @@ class Validator:
         self._scope: tuple[str, ...] = ()  # the base URIs passed on the way to the current schema, for dynamic references
         self._following: set[tuple[int, int, tuple[str, ...]]] = set()
         self._answers: dict[tuple[int, int, tuple[str, ...]], tuple[bool, Any, Any]] = {}
+        self.steps = 0  # how often a part of a value was held against a part of the schema
 
     def resolve(self, ref: str, schema: Any = None) -> Any:
         """What a reference points to, seen from ``schema`` (by default from the root)."""
@@ -133,6 +134,7 @@ class Validator:
         return self._answers[key][0]
 
     def _errors(self, value: Any, schema: Any, path: str) -> Generator[Error, None, None]:
+        self.steps += 1
         if schema is True or schema == {}:
             return
         if schema is False:

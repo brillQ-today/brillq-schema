@@ -31,7 +31,7 @@ python -m pip install -e . --group dev
 ## Check your change
 
 ```bash
-python -m pytest                             # about 10 seconds
+python -m pytest                             # about 20 seconds
 ruff check .                                 # style
 mypy --strict src                            # types
 ```
@@ -58,12 +58,15 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 |---|---|
 | [`adapt.py`](src/brillq_schema/adapt.py) | Adapting one JSON Schema to the rules of each model provider |
 | [`cli.py`](src/brillq_schema/cli.py) | Command line interface |
+| [`compare.py`](src/brillq_schema/compare.py) | What becomes of a schema at each provider: who takes it, what holds each rule, what is lost, how near the limits are |
 | [`formats.py`](src/brillq_schema/formats.py) | The formats that JSON Schema names, each checked by the grammar of its own standard |
 | [`patterns.py`](src/brillq_schema/patterns.py) | The regular expressions of JSON Schema (the ECMAScript dialect with Unicode) as Python ones |
 | [`references.py`](src/brillq_schema/references.py) | Where the references of a schema lead: base URIs, anchors, pointers and dynamic anchors |
+| [`restore.py`](src/brillq_schema/restore.py) | Between the shape of the original schema and that of a provider: reading answers back, and writing values |
+| [`trial.py`](src/brillq_schema/trial.py) | What a schema loses at a provider, found by writing values and reading them back |
 | [`validate.py`](src/brillq_schema/validate.py) | A JSON Schema validator (draft 2020-12 core, validation and format vocabularies), standard library only |
 | [`visual.py`](src/brillq_schema/visual.py) | The picture and the report of one schema at every provider: which constraint holds, and which one travels as words |
-| [`validation/`](validation) | measurements on data made by others |
+| [`validation/`](validation) | measurements on data made by others: `run.py` on real schemas, `recordings.py` on recorded exchanges with the APIs, `rules.py` on the rules that the providers publish |
 | [`skills/`](skills) | the skill that teaches coding agents to use the library |
 | [`tests/`](tests) | the tests; `test_console.py` and `test_report.py` are the same in every brillQ library |
 | `_console.py`, `_stage.py` | terminal output and drawing, the same files in all ten brillQ libraries: please open an issue before you change them |

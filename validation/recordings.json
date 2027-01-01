@@ -1,0 +1,183 @@
+{
+ "measured": "2027-01-01",
+ "sources": [
+  {
+   "name": "pydantic-ai",
+   "url": "https://github.com/pydantic/pydantic-ai",
+   "commit": "a2e21a838d38534a83ed4de5f0d404a27e2d0e22",
+   "licence": "MIT"
+  },
+  {
+   "name": "mirascope",
+   "url": "https://github.com/Mirascope/mirascope",
+   "commit": "8431127a96853f8cbeb5517cfdcfff18f56ae895",
+   "licence": "MIT"
+  },
+  {
+   "name": "crewAI",
+   "url": "https://github.com/crewAIInc/crewAI",
+   "commit": "ca3e1592bab1b6a84bafdd4319a1b00a934aec1c",
+   "licence": "MIT"
+  },
+  {
+   "name": "langchain",
+   "url": "https://github.com/langchain-ai/langchain",
+   "commit": "08101315df9fb128c463ca30402b4764b51258a9",
+   "licence": "MIT"
+  },
+  {
+   "name": "braintrust-sdk-python",
+   "url": "https://github.com/braintrustdata/braintrust-sdk-python",
+   "commit": "db47d7ddb7b991f1b3006aa7e06647430019062d",
+   "licence": "Apache-2.0"
+  },
+  {
+   "name": "openllmetry",
+   "url": "https://github.com/traceloop/openllmetry",
+   "commit": "a99820885e2b661d5acc1d0b5f5f1e924e7c83a5",
+   "licence": "Apache-2.0"
+  },
+  {
+   "name": "openinference",
+   "url": "https://github.com/Arize-ai/openinference",
+   "commit": "61981df6b7c2459c70cf40f0e0a36492887b7ad8",
+   "licence": "Apache-2.0"
+  },
+  {
+   "name": "dd-trace-py",
+   "url": "https://github.com/DataDog/dd-trace-py",
+   "commit": "a8d292a010ff812741066415097e3c81af9d2de9",
+   "licence": "Apache-2.0 or BSD-3-Clause"
+  }
+ ],
+ "figures": {
+  "projects": {
+   "pydantic-ai": 758,
+   "mirascope": 656,
+   "crewAI": 417,
+   "langchain": 95,
+   "braintrust-sdk-python": 141,
+   "openllmetry": 213,
+   "openinference": 85,
+   "dd-trace-py": 57
+  },
+  "exchanges": {
+   "openai": {
+    "recorded": 1509,
+    "models": 27,
+    "first": "2023-11-09",
+    "last": "2026-12-21"
+   },
+   "anthropic": {
+    "recorded": 604,
+    "models": 22,
+    "first": "2024-06-04",
+    "last": "2026-12-21"
+   },
+   "gemini": {
+    "recorded": 309,
+    "models": 10,
+    "first": "2025-09-16",
+    "last": "2026-12-21"
+   }
+  },
+  "schemas that the provider took": {
+   "openai": {
+    "sent": 1415,
+    "different ones": 144,
+    "no rule changed": 131,
+    "rules changed": 13,
+    "called a problem": 0
+   },
+   "anthropic": {
+    "sent": 193,
+    "different ones": 27,
+    "no rule changed": 24,
+    "rules changed": 3,
+    "called a problem": 0
+   },
+   "gemini": {
+    "sent": 193,
+    "different ones": 36,
+    "no rule changed": 36,
+    "rules changed": 0,
+    "called a problem": 0
+   }
+  },
+  "schemas that the provider refused": [
+   {
+    "provider": "anthropic",
+    "model": "claude-opus-5-6",
+    "it said": "schema_enforcement_failed",
+    "adapt says": [
+     "/properties/next: the recursive reference # cannot be expressed for anthropic"
+    ]
+   },
+   {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-6",
+    "it said": "schema_enforcement_failed",
+    "adapt says": [
+     "/properties/next: the recursive reference # cannot be expressed for anthropic"
+    ]
+   },
+   {
+    "provider": "anthropic",
+    "model": "claude-haiku-4-5",
+    "it said": "Schema is too complex.",
+    "adapt says": [
+     "13 optional properties in one object: models up to version 5.5 can refuse that as too complex"
+    ]
+   },
+   {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5",
+    "it said": "Schema is too complex.",
+    "adapt says": [
+     "13 optional properties in one object: models up to version 5.5 can refuse that as too complex"
+    ]
+   },
+   {
+    "provider": "openai",
+    "model": "gpt-4o-mini",
+    "it said": "Invalid schema for function 'get_current_weather': In context=(), 'required' is required to be supplied and to be an array including every key in properties. Missing 'unit'.",
+    "adapt says": [
+     "/properties/unit: default described",
+     "#: required converted (optional properties became required and nullable: unit)"
+    ]
+   }
+  ],
+  "answers to these schemas": {
+   "openai": {
+    "cut off": 2,
+    "more than one value": 2,
+    "valid, and read back unchanged": 730
+   },
+   "anthropic": {
+    "valid, and read back unchanged": 99
+   },
+   "gemini": {
+    "valid, and read back unchanged": 134
+   }
+  },
+  "valid answers at every provider": {
+   "different ones": 710,
+   "openai": {
+    "cannot be given, foreseen": 1,
+    "null for left out, foreseen": 10,
+    "the same": 697,
+    "the schema has no form": 2
+   },
+   "anthropic": {
+    "cannot be given, foreseen": 1,
+    "the same": 703,
+    "the schema has no form": 6
+   },
+   "gemini": {
+    "cannot be given, foreseen": 1,
+    "the same": 703,
+    "the schema has no form": 6
+   }
+  }
+ }
+}

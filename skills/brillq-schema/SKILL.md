@@ -10,11 +10,11 @@ compatibility: Requires Python 3.10+ and the brillq-schema package (pip install 
 ## Steps
 
 1. Write the schema once, as a pydantic model or a JSON Schema file. Use the constraints the data really has (patterns, bounds, unique items); do not simplify them for a provider.
-2. See what each provider will change:
+2. See what becomes of it at each provider:
    ```bash
    brillq-schema check schema.json
    ```
-   Fix anything listed as a problem (for example recursion for Anthropic or Gemini) before going further. A line that begins with `~` is a warning: only some models of that provider refuse it.
+   Fix anything listed as a problem (for example recursion for Anthropic or Gemini) before going further; the exit code is 1 as long as there is one. A line that begins with `lost` names answers that the provider cannot give or that come back as other ones: decide whether that matters. A line that begins with `~` is a warning: only some models of that provider refuse it.
 3. In code, send the adapted schema:
    ```python
    from brillq_schema import adapt
@@ -22,8 +22,10 @@ compatibility: Requires Python 3.10+ and the brillq-schema package (pip install 
    # use adapted.schema in the request
    data, errors = adapted.parse(answer_text)
    ```
+   Where `check` says `left out comes back as null` for OpenAI and the program needs the difference, use `adapt(schema, "openai", absent="object")`.
 4. If `errors` is not empty, send the error messages back to the model once and ask for a corrected answer; reject the answer if it fails again.
-5. For tools use `as_tool(name, description, schema, provider)` and restore the tool arguments with `adapted.restore(arguments)` before calling the real function.
+5. For tools use `tool, adapted = as_tool(name, description, schema, provider)`. Before calling the real function, read and check the arguments with `adapted.parse(arguments)`, as JSON text or already decoded. Call it only when there are no errors.
+6. Write examples for the prompt, and earlier answers in a conversation, in the shape of the provider: `adapted.write(value)`.
 
 ## Rules
 

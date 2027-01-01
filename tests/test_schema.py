@@ -211,6 +211,9 @@ def test_cli(tmp_path, capsys):
     assert "at most 100" in capsys.readouterr().out
     answer.write_text(json.dumps(GOOD), encoding="utf-8")
     assert main(["validate", str(answer), "--schema", str(schema)]) == 0
+    answer.write_text('{"sku": ', encoding="utf-8")
+    assert main(["validate", str(answer), "--schema", str(schema)]) == 2
+    assert "answer.json is not valid JSON (Expecting value at line 1, column 9)" in capsys.readouterr().err
 
 
 def obj(properties, **more):
@@ -335,6 +338,8 @@ def test_all_of_keeps_the_stricter_of_two_constraints():
     assert prop({"allOf": parts}, "openai") == {"type": "integer", "minimum": 5, "maximum": 9, "multipleOf": 4,
                                                 "description": "One. Two."}
     assert prop({"allOf": parts[::-1]}, "openai")["multipleOf"] == 4
+    once = {"type": "array", "items": {"type": "string"}, "allOf": [{"uniqueItems": True}, {"uniqueItems": False}, {"uniqueItems": True}]}
+    assert prop(once, "openai")["description"] == "Constraints: items must be unique."
     assert prop({"type": "string", "allOf": [{"allOf": [{"maxLength": 3}]}, {"enum": ["a", "b"]}, {"enum": ["b"]},
                                              {"const": "b"}]}, "openai") == {"type": "string", "maxLength": 3, "const": "b"}
 
@@ -717,7 +722,7 @@ def test_nulls_do_not_hide_the_option_an_answer_was_written_for():
     assert adapt(schema, "gemini").parse(json.dumps(answer)) == ([{"x": None, "y": None}, {"c": "a"}], [])
 
 
-@pytest.mark.parametrize("schema", [{"type": "null"}, {"const": None}, {"enum": [None]}, {"anyOf": [{"type": "null"}]}])
+@pytest.mark.parametrize("schema", [{"type": "null"}, {"const": None}, {"enum": [None]}, {"enum": [None, None]}, {"anyOf": [{"type": "null"}]}])
 def test_only_null_is_a_problem_for_gemini(schema):
     assert adapt(obj({"a": schema}), "gemini").problems == ["/properties/a: a value that is always null cannot be expressed for gemini"]
     assert adapt(obj({"a": schema}), "openai").ok and adapt(obj({"a": schema}), "anthropic").ok
@@ -740,6 +745,8 @@ def test_values_follow_the_keywords_next_to_them():
 def test_a_list_with_one_type_is_a_plain_type():
     for provider in ("openai", "anthropic", "gemini"):
         assert prop({"type": ["integer"]}, provider, required=["a"]) == {"type": "integer"}
+    for only_null in ({"type": "null"}, {"type": ["null"]}, {"allOf": [{"type": ["string", "null"]}, {"type": ["integer", "null"]}]}):
+        assert prop(only_null, "openai") == {"type": "null"}
 
 
 def test_patterns_that_look_around_are_described_for_openai():
@@ -791,6 +798,11 @@ def test_tool_parameters_are_always_an_object(provider, key):
         tool, adapted = as_tool("t", "d", schema, provider)
         assert tool[key]["type"] == "object" and adapted.wrapped
     assert adapted.restore({"value": 4}) == 4
+    for arguments in ({"value": 2}, '{"value": 2}', b'{"value": 2}'):  # decoded by an SDK, or as text
+        value, errors = adapted.parse(arguments)
+        assert value == 2 and [error.keyword for error in errors] == ["minimum"]
+    with pytest.raises(TypeError):
+        adapted.parse(None)  # no answer is not the answer null
 
 
 # ------------------------------------------------------------------ the round trip

@@ -5,6 +5,9 @@ pydantic-ai-slim==2.85.0
 anthropic==2.25.0
 google-genai==3.12.0
 
+# Reads the recordings of other projects (recordings.py).
+PyYAML==6.0.5
+
 # What these packages need, pinned so that the figures stay the same.
 annotated-types==0.9.0
 anyio==4.17.0

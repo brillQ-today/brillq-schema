@@ -12,15 +12,20 @@ import jsonschema
 
 CHECKER = jsonschema.Draft202012Validator.FORMAT_CHECKER
 OPENAPI_ONLY = ("nullable", "propertyOrdering", "example")
+SIGN = "Stands for a property that is left out."  # how an option describes itself that is no value of the property
 
 
 def as_json_schema(node: Any) -> Any:
-    """A Gemini schema (OpenAPI 3.0 style) as JSON Schema: ``nullable`` becomes an option for null."""
+    """A Gemini schema (OpenAPI 3.0 style) as JSON Schema: ``nullable`` becomes an option for null, and objects are closed.
+
+    Gemini has no word for closed, but in no recorded answer does an object have a property that its schema does not list.
+    """
     if not isinstance(node, dict):
         return node
     out = {key: value for key, value in node.items() if key not in OPENAPI_ONLY}
     if isinstance(out.get("properties"), dict):
         out["properties"] = {name: as_json_schema(sub) for name, sub in out["properties"].items()}
+        out.setdefault("additionalProperties", False)
     for key in ("items", "additionalProperties"):
         out.update({key: as_json_schema(out[key])} if key in out else {})
     if isinstance(out.get("anyOf"), list):
@@ -29,7 +34,7 @@ def as_json_schema(node: Any) -> Any:
 
 
 class Encoder:
-    """Where a schema leaves a choice, the option is taken that says the same with the fewest invented nulls."""
+    """Where a schema leaves a choice, the option is taken that says the same with the fewest properties left out."""
 
     def __init__(self, schema: dict[str, Any]) -> None:
         self.schema = schema
@@ -54,7 +59,7 @@ class Encoder:
         return node
 
     def _write(self, value: Any, node: Any) -> tuple[Any, int]:
-        """The value in the shape of ``node``, and how many nulls stand for properties that it does not have."""
+        """The value in the shape of ``node``, and how often something stands for a property that it does not have."""
         node = self._follow(node)
         if not isinstance(node, dict):
             return value, 0
@@ -77,13 +82,20 @@ class Encoder:
                 if name in value:
                     parts[name] = self._write(value[name], sub)
                 elif name in node.get("required", []):
-                    parts[name] = None, 1  # the only way to leave out a property that the schema demands
+                    parts[name] = self._left_out(sub), 1
             parts.update({name: self._write(value[name], extra) for name in value if name not in properties})
             return {name: part for name, (part, _) in parts.items()}, sum(n for _, n in parts.values())
         if isinstance(value, list) and "items" in node:
             items = [self._write(item, node["items"]) for item in value]
             return [part for part, _ in items], sum(n for _, n in items)
         return value, 0
+
+    def _left_out(self, node: Any) -> Any:
+        """What leaves out a property that the schema demands: the option that says so of itself, or null."""
+        for option in map(self._follow, node.get("anyOf", [])):
+            if option.get("description") == SIGN:
+                return {name: part["const"] for name, part in option["properties"].items()}
+        return None
 
 
 def _distance(errors: list[Any]) -> tuple[bool, bool, int]:

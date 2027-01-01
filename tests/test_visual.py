@@ -6,14 +6,15 @@ import random
 from test_report import EVIL, check
 from test_schema import _schema
 
-from brillq_schema import adapt, visual
+from brillq_schema import adapt, compare, visual
 from brillq_schema.cli import main
 from brillq_schema.demo import SCHEMA
 
 
 def both(schema, providers=("openai", "anthropic", "gemini")):
     adapted = {provider: adapt(schema, provider) for provider in providers}
-    stage, html = visual.draw(adapted), visual.report(adapted)
+    found = compare.summary(adapted)
+    stage, html = visual.draw(adapted, found), visual.report(adapted, found)
     check(stage, html)
     return stage.svg("light"), html
 
@@ -32,7 +33,7 @@ def test_a_schema_a_provider_cannot_express():
 
 def states(schema, providers=("openai", "anthropic", "gemini")):
     """The state of every row of the picture, by its place and keyword."""
-    return {(path, keyword): found for path, keyword, _, found in visual.rows_of({p: adapt(schema, p) for p in providers})}
+    return {(path, keyword): found for path, keyword, _, found in compare.rows_of({p: adapt(schema, p) for p in providers})}
 
 
 def test_a_part_without_a_form_is_crossed_out_where_it_stands():
@@ -70,7 +71,7 @@ def test_every_described_constraint_is_a_row_whatever_was_merged_on_the_way():
             adapted = {provider: adapt(schema, provider) for provider in ("openai", "anthropic", "gemini")}
         except ValueError:
             continue
-        rows = visual.rows_of(adapted)
+        rows = compare.rows_of(adapted)
         for number, one in enumerate(adapted.values()):
             shown = {keyword for _, keyword, _, found in rows if found[number] in ("described", "problem")}
             noted = {change.keyword for change in one.changes if change.action == "described"} - {"default", "examples"}

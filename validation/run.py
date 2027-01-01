@@ -9,9 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
-from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 from importlib.metadata import version
@@ -20,6 +18,7 @@ from typing import Any
 
 import bench
 import conformance
+from sources import differences, fetch
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "results.json"
@@ -35,49 +34,17 @@ SOURCES: dict[str, dict[str, Any]] = {
 TOOLS = ("jsonschema", "openai", "pydantic-ai-slim", "anthropic", "google-genai")
 
 
-def fetch(name: str, cache: Path) -> Path:
-    """The files of one source at its pinned commit; git checks that they are the right ones."""
-    source = SOURCES[name]
-    folder = cache / f"{name}-{source['commit'][:12]}"
-
-    def git(*arguments: str) -> str:
-        return subprocess.run(["git", "-C", str(folder), *arguments], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
-
-    if not (folder / ".git" / "complete").exists():
-        folder.mkdir(parents=True, exist_ok=True)
-        git("init", "--quiet")
-        git("config", "remote.origin.url", source["url"])
-        git("sparse-checkout", "set", "--no-cone", *source["paths"])
-        git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", source["url"], source["commit"])
-        git("checkout", "--quiet", "--force", "FETCH_HEAD")
-        (folder / ".git" / "complete").touch()
-    if git("rev-parse", "HEAD") != source["commit"] or git("status", "--porcelain"):
-        raise SystemExit(f"{folder} is not {source['commit']} any more: delete it and run again")
-    return folder
-
-
 def measure(cache: Path, half: str, jobs: int) -> dict[str, Any]:
+    def download(name: str) -> Path:
+        return fetch(name, SOURCES[name], cache)
+
     print("part 1: conformance", file=sys.stderr)
-    figures = {"conformance": conformance.measure(fetch("JSON-Schema-Test-Suite", cache))}
-    paths = [path for path in sorted((fetch("MaskBench", cache) / "maskbench" / "data").glob("*.json")) if bench.half(path.name) == half]
+    figures = {"conformance": conformance.measure(download("JSON-Schema-Test-Suite"))}
+    paths = [path for path in sorted((download("MaskBench") / "maskbench" / "data").glob("*.json")) if bench.half(path.name) == half]
     print(f"parts 2 to 4: {len(paths)} real schemas ({half} half)", file=sys.stderr)
     with ProcessPoolExecutor(jobs) as pool:
         rows = list(pool.map(bench.study, paths, chunksize=20))
     return {**figures, "real schemas": bench.summary(rows)}
-
-
-def leaves(node: Any, path: str = "") -> Iterator[tuple[str, Any]]:
-    if isinstance(node, dict):
-        for key, value in node.items():
-            yield from leaves(value, f"{path} > {key}" if path else str(key))
-    else:
-        yield path, node
-
-
-def differences(stored: dict[str, Any], measured: dict[str, Any]) -> list[str]:
-    before, after = dict(leaves(stored)), dict(leaves(measured))
-    return [f"{path}: {before.get(path, 'nothing')} is stored, {after.get(path, 'nothing')} was measured"
-            for path in {**before, **after} if before.get(path, "nothing") != after.get(path, "nothing")]
 
 
 def text(share: dict[str, Any]) -> str:
@@ -99,6 +66,11 @@ def table(figures: dict[str, Any]) -> str:
         lines += [f"  referee {name}: adapted schema unchanged {text(value['adapted schema'])}" for name, value in row["referees"].items()]
         lines.append(f"  valid instances that can be written   {text(row['valid instances']['that can be written'])}")
         lines.append(f"  valid instances wrongly reported      {text(row['valid instances']['wrongly reported'])}")
+        lines.append(f"  of those lost, foreseen by the trial  {text(row['valid instances']['lost, and the trial of the schema found such a loss'])}")
+        lines.append(f"  where no loss was found, as they were {text(row['valid instances']['as they were, where the trial found no loss'])}")
+        if "with absent=object" in row:
+            other = row["with absent=object"]
+            lines.append(f"  with absent=object: taken by referees {text(other['taken by the referees'])}; valid instances: {other['valid instances']}")
         lines.append(f"  invalid instances missed              {text(row['invalid instances']['missed'])}")
         lines.append(f"  invalid ones that the SDK lets through {text(row['SDK alone']['invalid instances let through'])}")
     return "\n".join(lines)

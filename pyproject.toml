@@ -40,7 +40,7 @@ Changelog = "https://github.com/brillQ-today/brillq-schema/blob/main/CHANGELOG.m
 Security = "https://github.com/brillQ-today/brillq-schema/security/policy"
 
 [dependency-groups]
-test = ["coverage[toml]>=7.10", "pytest>=8"]
+test = ["coverage[toml]>=7.10", "pydantic>=2; python_version < '3.15'", "pytest>=8"]
 dev = [{ include-group = "test" }, "mypy", "ruff"]
 
 [project.scripts]

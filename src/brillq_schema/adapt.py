@@ -22,8 +22,10 @@ Rules (December 2026):
   next to them; string formats date-time, time, date, duration, email,
   hostname, uri, ipv4, ipv6, uuid; ``minItems`` only 0 or 1; no recursion.
   Models up to version 5.5 take at most 24 optional properties and 16 with
-  ``anyOf`` or several types in one request; for later ones no number is
-  published.
+  ``anyOf`` or several types in one request, and can refuse fewer as too
+  complex; for later ones no number is published. Those models can also skip
+  an optional property that stands before a required one, so the required
+  ones come first.
 * Gemini ``responseSchema`` (an OpenAPI 3.0 subset): every schema has one
   ``type`` or ``anyOf``; no ``$ref`` (definitions are inlined, so no
   recursion), no ``additionalProperties``, ``nullable`` instead of a null
@@ -45,6 +47,7 @@ forbids more than that, ``changes`` or ``problems`` has a note.
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
@@ -53,6 +56,7 @@ from urllib.parse import unquote
 
 from .patterns import looks_around
 from .references import SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_VALUES, References
+from .restore import MARK, Reader, Writer
 from .validate import Error, Validator, equal, is_multiple, validate
 
 PROVIDERS = ("openai", "anthropic", "gemini", "generic")
@@ -74,6 +78,10 @@ KEYWORD_TYPES = {
     "object": {"properties", "required", "additionalProperties", "patternProperties", "propertyNames",
                "minProperties", "maxProperties", "dependentRequired", "dependentSchemas", "unevaluatedProperties"},
 }
+FORBID_NOTHING: dict[str, tuple[Any, ...]] = {  # the values with which a keyword lets everything pass
+    "minLength": (0,), "minItems": (0,), "minProperties": (0,), "uniqueItems": (False,), "required": ([],), "propertyNames": (True, {}),
+    "patternProperties": ({},), "dependentRequired": ({},), "dependentSchemas": ({},), "additionalProperties": (True, {}),
+    "unevaluatedProperties": (True, {}), "unevaluatedItems": (True, {})}
 COMMON = {"type", "description", "title", "enum", "const"}
 OPENAI_KEYS = COMMON | {"anyOf", "$ref", "$defs", "properties", "required", "additionalProperties", "items",
                         "minLength", "maxLength", "pattern", "format", "multipleOf", "maximum", "minimum",
@@ -87,10 +95,10 @@ OPENAI_LIMITS = {"properties": 5000, "depth": 10, "enum_values": 1000, "characte
 OPENAI_LONG_ENUM = {"values": 250, "characters": 15_000}  # an enum with more values has at most these characters
 # Of the models up to version 5.5, for all strict schemas of one request together.
 ANTHROPIC_EARLIER_LIMITS = {"optional": 24, "unions": 16}
+ANTHROPIC_REFUSED = 13  # optional properties in one object, which two of these models refused as too complex in recorded requests
 # References written out can multiply without end; a schema of this size is beyond what any provider takes.
 MAX_PARTS = 20_000
 MAX_READABLE = 200  # parts of one hint in a description; references beyond that are only named
-MARK = "x-brillq-restore"
 ALSO = "x-brillq-also"
 
 
@@ -116,6 +124,7 @@ class Adapted:
     problems: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)  # what only some models of the provider refuse
     wrapped: bool = False
+    limits: dict[str, tuple[int, int]] = field(default_factory=dict)  # what the schema uses of each limit, and the limit
     plan: dict[str, Any] = field(default_factory=dict, repr=False)  # how to read the answer back
     source: dict[str, Any] = field(default_factory=dict, repr=False)  # the original with every reference in $defs
 
@@ -129,23 +138,37 @@ class Adapted:
         Undoes the root wrapper, drops nulls that stand for omitted optional
         properties, and turns key/value lists back into objects. A list that
         repeats a key or has other entries is left as it is, so that
-        validation reports it.
+        validation reports it. A wrong answer comes back too: :meth:`parse`
+        restores and checks.
         """
         if self.wrapped:
             if not isinstance(data, dict) or set(data) != {"value"}:
                 return data
         elif not self.plan:
             return data
-        value = _Restorer(self.plan, self.source).restore(data)
+        value = Reader(self.plan, self.source).restore(data)
         return value["value"] if self.wrapped else value
+
+    def write(self, value: Any) -> Any:
+        """Turn a value of the original shape into the one the provider asks for: the opposite of :meth:`restore`.
+
+        For examples in a prompt, and for earlier answers in a conversation. A value for which the provider's schema has
+        no shape, such as an object with a property that it does not name, is a ``ValueError``.
+        """
+        if not self.plan:
+            return value
+        form, error = Writer(self.plan).write({"value": value} if self.wrapped else value)
+        if error:
+            raise ValueError(f"the schema for {self.provider} has no shape for this value: {error}")
+        return form
 
     def validate(self, data: Any, *, restored: bool = False) -> list[Error]:
         """Errors of the (restored) answer against the full original schema."""
         return validate(data if restored else self.restore(data), self.original)
 
-    def parse(self, text: str) -> tuple[Any, list[Error]]:
-        """Decode a JSON answer, restore it and validate it."""
-        data = self.restore(json.loads(text))
+    def parse(self, answer: str | bytes | dict[str, Any] | list[Any]) -> tuple[Any, list[Error]]:
+        """Restore and validate an answer: JSON text, or the arguments of a tool call that an SDK has decoded already."""
+        data = self.restore(answer if isinstance(answer, (dict, list)) else json.loads(answer))
         return data, validate(data, self.original)
 
 
@@ -260,7 +283,7 @@ def _collect_references(root: dict[str, Any], hoist_root: bool, changes: list[Ch
     def convert(node: Any) -> Any:
         if not isinstance(node, dict):
             return node
-        dropped = IDENTIFIERS | ({"id"} if references.place(node).draft == 4 else set())
+        dropped = IDENTIFIERS | {MARK, ALSO} | ({"id"} if references.place(node).draft == 4 else set())
         kept = set(node)
         if references.alone(node):
             kept = ANNOTATIONS | {"$ref"}
@@ -398,7 +421,7 @@ def _common_types(a: list[str], b: list[str]) -> Any:
 def _is_null(schema: Any) -> bool:
     """Whether null is the only value that the schema allows."""
     return isinstance(schema, dict) and (
-        _types(schema) == ["null"] or schema.get("const", ...) is None or schema.get("enum") == [None])
+        _types(schema) == ["null"] or schema.get("const", ...) is None or all(value is None for value in schema.get("enum") or [...]))
 
 
 def _union(options: list[Any]) -> Any:
@@ -424,9 +447,13 @@ def load_schema(schema: Any) -> dict[str, Any]:
 
 
 class _Adapter:
-    def __init__(self, provider: str, root: dict[str, Any]) -> None:
+    def __init__(self, provider: str, root: dict[str, Any], absent: str = "null") -> None:
         self.provider = provider
         self.root = root
+        self.absent = ""  # the name of the definition that stands for a property that is left out
+        if absent == "object" and provider == "openai":
+            self.absent = next(word for word in ("absent" + "_" * number for number in itertools.count())
+                               if f'"{word}":' not in json.dumps(root))
         self.source = Validator(root)
         self.changes: list[Change] = []
         self.problems: list[str] = []
@@ -435,6 +462,7 @@ class _Adapter:
         self.expanding: list[str] = ["#"]  # references whose content was merged into the schemas around the current one
         self.unfinished: list[str] = ["#"]  # references whose own definition is being adapted
         self.defs: dict[str, Any] = {}
+        self.both: list[tuple[str, dict[str, Any]]] = []  # where a list and an object may stand, each of them empty
         for ref in sorted(_loops(root, everywhere=False)):
             raise ValueError(f"the reference {ref!r} leads back to itself")
 
@@ -691,7 +719,7 @@ class _Adapter:
         """Adapt the options of ``anyOf``; constraints next to it move into every option."""
         base = {k: v for k, v in node.items() if k not in ANNOTATIONS and k != "anyOf"}
         out: dict[str, Any] = {k: v for k, v in node.items() if k in ANNOTATIONS}
-        adapted, raw = [], []
+        adapted: list[dict[str, Any]] = []
         for index, option in enumerate(node["anyOf"]):
             here = f"{path}/anyOf/{index}"
             before = len(self.expanding)
@@ -721,32 +749,31 @@ class _Adapter:
                 adapted.append({"type": "null"})
             else:
                 adapted.append(self.adapt(option, here))
-            raw.append(option)
             del self.expanding[before:]
         if not adapted:
             self.problem(path, "no value can satisfy any option of anyOf")
         elif base and len(node["anyOf"]) > 0:
             self.note(path, "anyOf", "converted", "the constraints next to it moved into every option")
         out["anyOf"] = adapted
-        self.mark(out, options=raw)
+        if self.source.ok([], node) and self.source.ok({}, node):
+            self.both.append((path, out))
         return out
 
     def null_option(self, node: dict[str, Any], path: str) -> dict[str, Any]:
         """``nullable`` for a null option; when one other option is left, it takes the place of ``anyOf``."""
-        left = [(option, raw) for option, raw in zip(node["anyOf"], node[MARK]["options"]) if option != {"type": "null"}]
+        left = [option for option in node["anyOf"] if option != {"type": "null"}]
         if len(left) == len(node["anyOf"]):
             return node
         self.note(path, "anyOf", "converted", "null option became nullable")
         if not left:
             self.problem(path, "a value that is always null cannot be expressed for gemini")
         node["nullable"] = True
-        node["anyOf"] = [option for option, _ in left]
-        self.mark(node, options=[raw for _, raw in left])
+        node["anyOf"] = left
         if len(left) != 1:
             return node
-        around = {k: v for k, v in node.items() if k not in ("anyOf", MARK)}
-        texts = [part["description"] for part in (around, left[0][0]) if part.get("description")]
-        return {**left[0][0], **around, **({"description": " ".join(texts)} if texts else {})}
+        around = {k: v for k, v in node.items() if k != "anyOf"}
+        texts = [part["description"] for part in (around, left[0]) if part.get("description")]
+        return {**left[0], **around, **({"description": " ".join(texts)} if texts else {})}
 
     def keywords(self, node: dict[str, Any], path: str, hints: list[str], types: list[str]) -> None:
         """Remove or describe every keyword that the provider does not accept."""
@@ -778,9 +805,9 @@ class _Adapter:
         for key in list(node):
             if key == MARK or key in self.allowed or (key == "additionalProperties" and is_object):
                 continue
-            if key in SILENT:
+            if key in SILENT or node[key] in FORBID_NOTHING.get(key, ()):
                 node.pop(key)
-                self.note(path, key, "removed")
+                self.note(path, key, "removed", "" if key in SILENT else "it forbids nothing")
             elif key == "examples" and self.provider == "gemini" and isinstance(node[key], list) and node[key]:
                 node["example"] = node.pop(key)[0]
                 self.note(path, key, "converted", "example")
@@ -798,7 +825,6 @@ class _Adapter:
         node.pop("items", None)
         if True not in first and {} not in first and possible:
             node["items"] = _union(possible)
-            self.mark(node, positions=first, rest=rest)
 
     def children(self, node: dict[str, Any], path: str, hints: list[str]) -> None:
         if isinstance(node.get("properties"), dict):
@@ -869,16 +895,36 @@ class _Adapter:
         if self.provider == "openai":
             optional = [name for name in properties if name not in required]
             nullable = [name for name in optional if self.source.ok(None, raw[name])]
-            for name in optional:
-                properties[name] = _nullable(properties[name])
             if optional:
-                self.note(path, "required", "converted", "optional properties became required and nullable: "
-                          + ", ".join(optional))
-                self.mark(node, optional=[name for name in optional if name not in nullable], nullable=nullable)
+                self.optional(node, path, optional, nullable)
             node["required"] = list(properties)
+        if self.provider == "anthropic":
+            last = max((index for index, name in enumerate(properties) if name in required), default=0)
+            early = [name for name in [*properties][:last] if name not in required]
+            if early:
+                node["properties"] = {name: properties[name] for name in sorted(properties, key=lambda name: name not in required)}
+                self.note(path, "properties", "converted", "optional properties moved behind the required ones: " + ", ".join(early))
         if self.provider == "gemini" and len(properties) > 1 and "propertyOrdering" not in node:
             node["propertyOrdering"] = list(properties)
         return node
+
+    def optional(self, node: dict[str, Any], path: str, names: list[str], nullable: list[str]) -> None:
+        """A form for optional properties where every property is required; ``nullable`` are those that may be null as well."""
+        properties = node["properties"]
+        if not self.absent:
+            properties.update({name: _nullable(properties[name]) for name in names})
+            self.note(path, "required", "converted", "optional properties became required and nullable: " + ", ".join(names))
+            if nullable:
+                self.note(path, "required", "converted", "null can mean null or left out: " + ", ".join(nullable))
+            self.mark(node, optional=names, nullable=nullable)
+            return
+        sign = {self.absent: True}
+        self.defs[self.absent] = {"type": "object", "description": "Stands for a property that is left out.",
+                                  "properties": {self.absent: {"type": "boolean", "const": True}},
+                                  "required": [self.absent], "additionalProperties": False}
+        properties.update({name: _or(properties[name], {"$ref": f"#/$defs/{self.absent}"}) for name in names})
+        self.note(path, "required", "converted", f"optional properties became required, {json.dumps(sign)} leaves one out: " + ", ".join(names))
+        self.mark(node, absent=dict.fromkeys(names, sign))
 
     def key_value_list(self, node: dict[str, Any], values: Any, path: str, hints: list[str],
                        required: list[str]) -> dict[str, Any]:
@@ -913,31 +959,32 @@ def _nullable(schema: Any) -> Any:
     """The schema with null allowed; next to ``enum`` as an option of its own, so that it is not one more value."""
     if not isinstance(schema, dict):
         return schema
-    schema = dict(schema)
-    if None in schema.get("enum", ()) and "null" in _types(schema):
+    types = _types(schema)
+    if _is_null(schema) or (None in schema.get("enum", ()) and "null" in types):
         return schema
-    if {"$ref", "const", "enum"} & set(schema):
-        wrapper: dict[str, Any] = {}
-        if "description" in schema:
-            wrapper["description"] = schema.pop("description")
-        wrapper["anyOf"] = [schema, {"type": "null"}]
-        return wrapper
+    if "anyOf" in schema and any(_is_null(option) for option in schema["anyOf"]):
+        return schema
+    if types and not {"anyOf", "const", "enum"} & set(schema):
+        return schema if "null" in types else {**schema, "type": [*types, "null"]}
+    return _or(schema, {"type": "null"})
+
+
+def _or(schema: dict[str, Any], option: dict[str, Any]) -> dict[str, Any]:
+    """The schema with one more option; the description stays around both."""
     if "anyOf" in schema:
-        if not any(_is_null(option) for option in schema["anyOf"]):
-            schema["anyOf"] = [*schema["anyOf"], {"type": "null"}]
-        return schema
-    if "type" in schema:
-        types = _types(schema)
-        if "null" not in types:
-            schema["type"] = [*types, "null"]
-        return schema
-    return {"anyOf": [schema, {"type": "null"}]}
+        return {**schema, "anyOf": [*schema["anyOf"], option]}
+    around = {key: value for key, value in schema.items() if key == "description"}
+    return {**around, "anyOf": [{key: value for key, value in schema.items() if key != "description"}, option]}
 
 
-def _too_large(schema: dict[str, Any]) -> Iterator[str]:
-    """What exceeds the sizes that OpenAI takes: properties and levels of objects count apart for the root and each definition."""
+def _sizes(schema: dict[str, Any]) -> tuple[dict[str, int], list[str]]:
+    """How much the schema uses of each size that OpenAI limits, and every enum that is too long.
+
+    Properties and levels of objects count apart for the root and for each definition.
+    """
     definitions = schema.get("$defs", {})
     most = {"properties": 0, "depth": 0, "enum_values": 0, "characters": sum(len(name) for name in definitions)}
+    too_long = []
     for start, part in (("", schema), *((f"/$defs/{name}", part) for name, part in definitions.items())):
         properties = 0
         waiting = [(start, part, 0)]
@@ -951,8 +998,8 @@ def _too_large(schema: dict[str, Any]) -> Iterator[str]:
             values = node.get("enum", [])
             characters = sum(len(value) for value in values if isinstance(value, str))
             if len(values) > OPENAI_LONG_ENUM["values"] and characters > OPENAI_LONG_ENUM["characters"]:
-                yield (f"{path or '#'}: enum with {len(values)} values and {characters} characters exceeds the OpenAI limit of "
-                       f"{OPENAI_LONG_ENUM['characters']} characters for more than {OPENAI_LONG_ENUM['values']} values")
+                too_long.append(f"{path or '#'}: enum with {len(values)} values and {characters} characters exceeds the OpenAI limit of "
+                                f"{OPENAI_LONG_ENUM['characters']} characters for more than {OPENAI_LONG_ENUM['values']} values")
             const = node.get("const")
             most["depth"] = max(most["depth"], depth)
             most["enum_values"] += len(values)
@@ -961,23 +1008,24 @@ def _too_large(schema: dict[str, Any]) -> Iterator[str]:
             waiting += [(f"{path}/anyOf/{index}", child, depth) for index, child in enumerate(node.get("anyOf", []))]
             waiting.append((f"{path}/items", node.get("items"), depth))
         most["properties"] = max(most["properties"], properties)
-    yield from (f"{key} {most[key]} exceeds the OpenAI limit of {limit}" for key, limit in OPENAI_LIMITS.items() if most[key] > limit)
+    return most, too_long
 
 
-def _too_free(schema: dict[str, Any]) -> Iterator[str]:
-    """What only later models of Anthropic take: earlier ones limit the choices that a schema leaves open."""
-    counts = {"optional": 0, "unions": 0}
+def _choices(schema: dict[str, Any]) -> dict[str, int]:
+    """How many choices the schema leaves open, which Anthropic limits for its earlier models; ``most`` are the optional
+    properties of one object."""
+    counts = {"optional": 0, "unions": 0, "most": 0}
     waiting: list[Any] = [schema, *schema.get("$defs", {}).values()]
     while waiting:
         node = waiting.pop()
         if isinstance(node, dict):
             listed = node.get("properties", {})
-            counts["optional"] += len(listed.keys() - set(node.get("required", [])))
+            optional = len(listed.keys() - set(node.get("required", [])))
+            counts["optional"] += optional
+            counts["most"] = max(counts["most"], optional)
             counts["unions"] += sum("anyOf" in one or isinstance(one.get("type"), list) for one in listed.values())
             waiting += [*listed.values(), node.get("items"), *node.get("anyOf", [])]
-    for key, what in (("optional", "optional properties"), ("unions", "properties with anyOf or several types")):
-        if counts[key] > ANTHROPIC_EARLIER_LIMITS[key]:
-            yield f"{counts[key]} {what}: models up to version 5.5 take at most {ANTHROPIC_EARLIER_LIMITS[key]} in one request"
+    return counts
 
 
 def _is_plain_object(root: Mapping[str, Any]) -> bool:
@@ -990,21 +1038,27 @@ def _is_plain_object(root: Mapping[str, Any]) -> bool:
     return bool(root.get("properties")) or not is_map
 
 
-def adapt(schema: Any, provider: str) -> Adapted:
-    """Adapt ``schema`` (dict, JSON text or pydantic model) for ``provider``."""
-    return _adapt(schema, provider, object_root=provider == "openai")
+def adapt(schema: Any, provider: str, *, absent: str = "null") -> Adapted:
+    """Adapt ``schema`` (dict, JSON text or pydantic model) for ``provider``.
+
+    OpenAI demands every property, so null stands for one that is left out. Where the schema allows null as well, the two
+    look the same. With ``absent="object"`` the model writes ``{"absent": true}`` for a property that it leaves out, and
+    null always means null. The other providers have optional properties, so for them it changes nothing.
+    """
+    return _adapt(schema, provider, provider == "openai", absent)
 
 
-def _adapt(schema: Any, provider: str, object_root: bool) -> Adapted:
-    if provider not in PROVIDERS:
-        raise ValueError(f"provider must be one of {PROVIDERS}")
+def _adapt(schema: Any, provider: str, object_root: bool, absent: str) -> Adapted:
+    for name, value, known in (("provider", provider, PROVIDERS), ("absent", absent, ("null", "object"))):
+        if value not in known:
+            raise ValueError(f"{name} must be one of {known}")
     try:
-        return _adapted(load_schema(schema), provider, object_root)
+        return _adapted(load_schema(schema), provider, object_root, absent)
     except RecursionError:
         raise ValueError("the schema is nested too deeply to be adapted") from None
 
 
-def _adapted(original: dict[str, Any], provider: str, object_root: bool) -> Adapted:
+def _adapted(original: dict[str, Any], provider: str, object_root: bool, absent: str) -> Adapted:
     if provider == "generic":
         return Adapted(provider, copy.deepcopy(original), original)
     changes: list[Change] = []
@@ -1017,17 +1071,35 @@ def _adapted(original: dict[str, Any], provider: str, object_root: bool) -> Adap
                   "additionalProperties": False}
         if defs:
             source["$defs"] = defs
-    adapter = _Adapter(provider, source)
+    adapter = _Adapter(provider, source, absent)
     plan = adapter.adapt({k: v for k, v in source.items() if k != "$defs"}, "")
     if adapter.defs:
         plan["$defs"] = adapter.defs
+    if adapter.both:
+        writer, empty_map = Writer(plan), dict[str, Any]()
+        for path, node in adapter.both:
+            if writer.form(empty_map, node)[0] == []:
+                adapter.note(path, "anyOf", "converted", "an empty list can mean an empty list or an empty map")
     if wrapped:
         adapter.note("", "type", "converted", "the root was wrapped in an object with the property value")
+    if provider == "openai" and absent == "null":
+        adapter.mark(plan, nulls=True)
     result = _without_marks(plan)
+    adapted = Adapted(provider, result, original, changes + adapter.changes, adapter.problems, [], wrapped, plan=plan, source=source)
     if provider == "openai":
-        adapter.problems += _too_large(result)
-    warnings = list(_too_free(result)) if provider == "anthropic" else []
-    return Adapted(provider, result, original, changes + adapter.changes, adapter.problems, warnings, wrapped, plan, source)
+        sizes, too_long = _sizes(result)
+        adapted.limits = {key: (sizes[key], limit) for key, limit in OPENAI_LIMITS.items()}
+        adapted.problems += too_long
+        adapted.problems += [f"{key} {size} exceeds the OpenAI limit of {limit}" for key, (size, limit) in adapted.limits.items() if size > limit]
+    if provider == "anthropic":
+        choices = _choices(result)
+        adapted.limits = {key: (choices[key], limit) for key, limit in ANTHROPIC_EARLIER_LIMITS.items()}
+        what = {"optional": "optional properties", "unions": "properties with anyOf or several types"}
+        adapted.warnings = [f"{count} {what[key]}: models up to version 5.5 take at most {limit} in one request"
+                            for key, (count, limit) in adapted.limits.items() if count > limit]
+        if choices["most"] >= ANTHROPIC_REFUSED and choices["optional"] <= ANTHROPIC_EARLIER_LIMITS["optional"]:
+            adapted.warnings.append(f"{choices['most']} optional properties in one object: models up to version 5.5 can refuse that as too complex")
+    return adapted
 
 
 def _without_marks(node: Any) -> Any:
@@ -1036,99 +1108,17 @@ def _without_marks(node: Any) -> Any:
         return [_without_marks(item) for item in node]
     if not isinstance(node, dict):
         return node
-    return {key: _without_marks(value) for key, value in node.items() if key != MARK}
+    return {key: {name: _without_marks(sub) for name, sub in value.items()} if key in ("$defs", "properties") and isinstance(value, dict)
+            else _without_marks(value) for key, value in node.items() if key != MARK}
 
 
-# --------------------------------------------------------------------------- restoring answers
-
-
-class _Sent(Validator):
-    """Checks an answer against the adapted schema, which says ``nullable`` for null when it is for Gemini."""
-
-    def _keywords(self, value: Any, schema: Mapping[str, Any], path: str) -> Iterator[Error]:
-        if value is not None or schema.get("nullable") is not True:
-            yield from super()._keywords(value, schema, path)
-
-
-class _Restorer:
-    def __init__(self, plan: dict[str, Any], source: dict[str, Any]) -> None:
-        self.plan = plan
-        self.source = Validator(source)
-        self.sent = _Sent(plan)
-        self.keep_nulls = True
-
-    def restore(self, data: Any) -> Any:
-        """The answer in the original shape.
-
-        A null in an optional property that may also be null can mean either;
-        it is kept, unless only leaving the property out gives a valid answer.
-        """
-        kept = self.node(data, self.plan)
-        if not self.source.ok(kept, self.source.root):
-            self.keep_nulls = False
-            dropped = self.node(data, self.plan)
-            if self.source.ok(dropped, self.source.root):
-                return dropped
-        return kept
-
-    def node(self, data: Any, schema: Any, wanted: Any = None) -> Any:
-        while isinstance(schema, dict) and "$ref" in schema:
-            schema = self.sent.resolve(schema["$ref"])
-        if not isinstance(schema, dict):
-            return data
-        marker = schema.get(MARK, {})
-        if "anyOf" in schema:
-            return self.option(data, schema["anyOf"], marker.get("options", []), wanted)
-        if isinstance(data, list):
-            entries = schema.get("items")
-            if marker.get("map"):
-                return self.pairs(data, entries["properties"]["value"] if entries else {})
-            positions, rest = marker.get("positions", []), marker.get("rest")
-            return [self.node(item, entries, positions[i] if i < len(positions) else rest) for i, item in enumerate(data)]
-        if isinstance(data, dict):
-            properties = schema.get("properties", {})
-            unset = set(marker.get("optional", [])) | (set() if self.keep_nulls else set(marker.get("nullable", [])))
-            return {key: self.node(value, properties.get(key)) for key, value in data.items()
-                    if not (value is None and key in unset)}
-        return data
-
-    def pairs(self, data: list[Any], value_schema: Any) -> Any:
-        out = {}
-        for item in data:
-            if not isinstance(item, dict) or set(item) != {"key", "value"} or not isinstance(item["key"], str) \
-                    or item["key"] in out:
-                return data
-            out[item["key"]] = self.node(item["value"], value_schema)
-        return out
-
-    def option(self, data: Any, options: list[Any], originals: list[Any], wanted: Any = None) -> Any:
-        """Read the answer as the option it was written for: the one whose original accepts the result.
-
-        ``wanted`` is the original of the option to try first, when the position in a list tells it.
-        """
-        originals = [*originals, *([{"type": "null"}] * (len(options) - len(originals)))]
-        fitting = [index for index, option in enumerate(options) if self.sent.ok(data, option)]
-        if len(fitting) > 1:
-            fitting.sort(key=lambda index: originals[index] != wanted)
-            for index in fitting:
-                restored = self.node(data, options[index])
-                if self.source.ok(restored, originals[index]):
-                    return restored
-        if fitting:
-            return self.node(data, options[fitting[0]])
-        if not options:
-            return data
-        closest = min(options, key=lambda option: sum(1 for _ in self.sent.errors(data, option)))
-        return self.node(data, closest)
-
-
-def as_tool(name: str, description: str, schema: Any, provider: str) -> tuple[dict[str, Any], Adapted]:
-    """A tool definition for ``provider`` whose parameters follow ``schema``.
+def as_tool(name: str, description: str, schema: Any, provider: str, *, absent: str = "null") -> tuple[dict[str, Any], Adapted]:
+    """A tool definition for ``provider`` whose parameters follow ``schema``; ``absent`` as in :func:`adapt`.
 
     Parameters are always an object; any other schema is wrapped in one, which
     ``adapted.restore`` undoes.
     """
-    adapted = _adapt(schema, provider, object_root=provider != "generic")
+    adapted = _adapt(schema, provider, provider != "generic", absent)
     if provider == "openai":
         return {"type": "function", "name": name, "description": description,
                 "parameters": adapted.schema, "strict": True}, adapted

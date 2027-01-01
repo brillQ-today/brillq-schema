@@ -5,7 +5,7 @@ import json
 import pytest
 from test_report import check
 
-from brillq_schema import adapt, load_schema, validate, visual
+from brillq_schema import adapt, compare, load_schema, validate, visual
 
 CLOSED = ("openai", "anthropic")
 
@@ -94,6 +94,8 @@ def test_values_of_several_types_become_one_option_for_each_type(provider, optio
     assert result.ok and node["anyOf"] == options and node.get("nullable") is (True if provider == "gemini" else None)
     for value, right in (("auto", True), (2, True), (None, True), (3, False), ("on", False)):
         assert (not result.parse(json.dumps({"a": value}))[1]) is right
+    numbers, _ = adapted_field({"enum": [1, 2.5]}, "openai")
+    assert numbers == {"enum": [1, 2.5], "type": "number"}  # a whole number is a number too
     fixed, result = adapted_field({"type": ["string", "integer"], "const": "x"}, provider)
     assert result.ok and len(fixed["anyOf"]) == 1 and not result.parse('{"a": "x"}')[1] and result.parse('{"a": 1}')[1]
 
@@ -123,10 +125,35 @@ def test_an_answer_that_fits_two_options_but_neither_original():
     assert data == {"a": "c"} and errors
 
 
+@pytest.mark.parametrize("provider", ["openai", "anthropic", "gemini"])
+def test_a_keyword_that_forbids_nothing_is_not_written_into_the_description(provider):
+    part = {"type": "object", "properties": {"x": {"type": "string", "minLength": 0}}, "required": ["x"], "minProperties": 0, "propertyNames": {},
+            "patternProperties": {}, "dependentRequired": {}, "dependentSchemas": {}, "unevaluatedProperties": True}
+    adapted, result = adapted_field(part, provider)
+    assert "description" not in adapted and "description" not in adapted["properties"]["x"]
+    assert {change.detail for change in result.changes} == {"it forbids nothing"}
+    again, _ = adapted_field({**part, "minProperties": 1, "propertyNames": {"pattern": "^x"}}, "openai")
+    assert again["description"] == 'Constraints: at least 1 properties; propertyNames: {"pattern": "^x"}.'
+
+
+@pytest.mark.parametrize("provider", ["openai", "anthropic", "gemini"])
+@pytest.mark.parametrize("name", ["x-brillq-restore", "x-brillq-also"])
+def test_a_schema_that_uses_the_private_names_of_the_library(provider, name):
+    text = {"type": "string"}
+    schema = {"type": "object", name: "a text", "required": [name, "b", "c"], "additionalProperties": False, "properties": {
+        name: text, "b": {"$ref": f"#/$defs/{name}"}, "c": {"type": "array", "items": text, name: {"map": True}}}, "$defs": {name: text}}
+    adapted = adapt(schema, provider)
+    assert adapted.ok and [*adapted.schema["properties"]] == [name, "b", "c"]
+    assert not {name, "description"} & {*adapted.schema, *adapted.schema["properties"]["c"]}
+    assert provider == "gemini" or adapted.schema["$defs"] == {name: text}
+    value = {name: "x", "b": "y", "c": []}
+    assert adapted.parse(json.dumps(adapted.write(value))) == (value, [])
+
+
 def test_a_picture_with_ignored_rules_and_fields_of_any_type():
     schema = {"type": "object", "properties": {"n": {"type": "integer", "minLength": 3, "minimum": 1}, "any": True}, "required": ["n"]}
     versions = {name: adapt(schema, name) for name in ("openai", "anthropic", "gemini")}
     stage, html = visual.draw(versions), visual.report(versions)
     check(stage, html)
-    assert ("/properties/n", "minLength", 3) in list(visual.rules(schema))
+    assert ("/properties/n", "minLength", 3) in list(compare.rules(schema))
     assert not validate({"n": 1}, schema)

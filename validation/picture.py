@@ -48,10 +48,12 @@ PROVIDERS = RESULTS["figures"]["real schemas"]["providers"]
 
 def _group(title: str, name: str) -> Group:
     right = PROVIDERS[name]["every instance right"]
-    own, sdk = right["adapted by brillq-schema"], right["prepared by the SDK, answer checked by jsonschema"]
+    own = right["adapted by brillq-schema"]
+    others = {"pydantic-ai and jsonschema": right["converted by pydantic-ai, answer checked by jsonschema"],
+              "the provider's SDK and jsonschema": right["prepared by the SDK, answer checked by jsonschema"]}
     return Group(title, f"{own['of']:,} real schemas and their marked answers", [
         Bar("adapted by brillQ Schema", *share(own["count"], own["of"])),
-        Bar("the provider's SDK and jsonschema", *share(sdk["count"], sdk["of"]), own=False),
+        *(Bar(label, *share(one["count"], one["of"]), own=False) for label, one in others.items()),
     ])
 
 

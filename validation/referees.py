@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import json
+import warnings
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import unquote
@@ -18,9 +19,12 @@ from urllib.parse import unquote
 import anthropic
 from google.genai import _transformers as google_transformers
 from openai.lib._pydantic import _ensure_strict_json_schema
+from pydantic_ai.profiles.google import GoogleOpenAPISchemaTransformer
 from pydantic_ai.profiles.openai import _OpenAIJsonSchemaTransformer
+from pydantic_ai.providers.anthropic import _ClaudeAPIJsonSchemaTransformer
 
 GEMINI_API, VERTEX = SimpleNamespace(vertexai=False), SimpleNamespace(vertexai=True)
+CONVERTERS = {"openai": _OpenAIJsonSchemaTransformer, "anthropic": _ClaudeAPIJsonSchemaTransformer, "gemini": GoogleOpenAPISchemaTransformer}
 
 
 def openai_strict(schema: dict[str, Any]) -> dict[str, Any]:
@@ -37,6 +41,17 @@ def openai_accepts(schema: dict[str, Any]) -> bool:
     except Exception:
         return False
     return bool(walker.is_strict_compatible)
+
+
+def by_pydantic_ai(provider: str, schema: dict[str, Any]) -> dict[str, Any]:
+    """What pydantic-ai sends when the provider shall enforce a schema: here a converter to compare with.
+
+    For Gemini it is the form for ``parameters``, the same as that of ``responseSchema``, and the SDK sees it last. By
+    default the framework sends another field, which takes JSON Schema.
+    """
+    with warnings.catch_warnings(action="ignore"):  # it says for maps what the figures show
+        converted = CONVERTERS[provider](copy.deepcopy(schema), strict=True).walk()
+    return google_schema(converted) if provider == "gemini" else converted
 
 
 def anthropic_transformed(schema: dict[str, Any]) -> dict[str, Any]:

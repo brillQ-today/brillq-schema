@@ -120,11 +120,12 @@ def test_5000_properties_and_10_levels_of_objects():
 
 def test_choices_that_earlier_models_of_anthropic_limit_are_warnings():
     def schema(optional, unions):
-        free = {f"o{number}": {"type": "string"} for number in range(optional)}
+        free = [{f"o{number}": {"type": "string"} for number in numbers} for numbers in (range(12), range(12, optional))]
         several = {f"u{number}": {"type": ["string", "null"]} if number % 2 else {"anyOf": [{"type": "string"}, {"type": "integer"}]}
                    for number in range(unions)}
         inner = {"type": "array", "items": {"$ref": "#/$defs/Part"}}
-        return {**record({**several, "parts": inner}), "$defs": {"Part": record(free, required=False)}}
+        more = {"more": {"type": "array", "items": record(free[1], required=False)}}
+        return {**record({**several, "parts": inner, **more}), "$defs": {"Part": record(free[0], required=False)}}
     within = adapt(schema(24, 16), "anthropic")
     assert within.ok and within.warnings == []
     over = adapt(schema(25, 17), "anthropic")
@@ -132,6 +133,29 @@ def test_choices_that_earlier_models_of_anthropic_limit_are_warnings():
         "25 optional properties: models up to version 5.5 take at most 24 in one request",
         "17 properties with anyOf or several types: models up to version 5.5 take at most 16 in one request"]
     assert not any(adapt(schema(25, 17), other).warnings for other in ("openai", "gemini", "generic"))
+
+
+def test_many_optional_properties_in_one_object_are_a_warning_below_the_published_limit():
+    """Two earlier models of Anthropic refused an object with 13 optional texts as too complex; a later one took 30."""
+    def schema(optional):
+        return record({f"o{number}": {"type": "string"} for number in range(optional)}, required=False)
+    assert adapt(schema(12), "anthropic").warnings == []
+    assert adapt(schema(13), "anthropic").warnings == [
+        "13 optional properties in one object: models up to version 5.5 can refuse that as too complex"]
+    assert adapt(schema(13), "anthropic").ok and len(adapt(schema(25), "anthropic").warnings) == 1
+
+
+def test_required_properties_come_first_for_anthropic():
+    """Earlier models can skip an optional property that stands before a required one, and never come back to it."""
+    parts = {"notes": {"type": "string"}, "name": {"type": "string"}, "age": {"type": "integer"}, "email": {"type": "string"}, "city": {"type": "string"}}
+    schema = {**record(parts), "required": ["email", "name"]}
+    adapted = adapt(schema, "anthropic")
+    assert list(adapted.schema["properties"]) == ["name", "email", "notes", "age", "city"]
+    assert [str(change) for change in adapted.changes] == ["#: properties converted (optional properties moved behind the required ones: notes, age)"]
+    for other in ("openai", "gemini", "generic"):
+        assert list(adapt(schema, other).schema["properties"]) == list(parts)
+    for required in ([], ["notes"], ["notes", "name"], [*parts]):
+        assert adapt({**schema, "required": required}, "anthropic").changes == []
 
 
 def test_warnings_are_shown_and_do_not_count_as_problems(tmp_path, capsys):

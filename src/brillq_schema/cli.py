@@ -8,8 +8,9 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from ._console import echo, report_option, run_cli, save_report
+from ._console import echo, report_option, run_cli, save_report, table
 from .adapt import PROVIDERS, adapt, as_tool, load_schema
+from .compare import grouped, matrix, summary
 from .validate import validate
 
 
@@ -42,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--provider", choices=providers, required=True)
     run.add_argument("--tool", metavar="NAME", help="print a tool definition with this name")
     run.add_argument("--description", default="", help="tool description")
-    check = sub.add_parser("check", help="list what each provider changes and what it cannot express")
+    check = sub.add_parser("check", help="compare the providers: who takes the schema, what holds each rule, what is lost")
     check.add_argument("schema")
     check.add_argument("--provider", choices=[*providers, "all"], default="all")
     check.add_argument("--json", action="store_true")
@@ -51,6 +52,9 @@ def build_parser() -> argparse.ArgumentParser:
     val.add_argument("answer", help="JSON answer file, or - for stdin")
     val.add_argument("--schema", required=True)
     val.add_argument("--provider", choices=providers, help="restore the answer from this provider's shape first")
+    for command in (run, check, val):
+        command.add_argument("--absent", choices=["null", "object"], default="null",
+                             help="what stands for a property that is left out, where OpenAI demands every property (default: null)")
     return parser
 
 
@@ -59,10 +63,10 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "adapt":
         schema = _load(args.schema)
         if args.tool:
-            tool, adapted = as_tool(args.tool, args.description, schema, args.provider)
+            tool, adapted = as_tool(args.tool, args.description, schema, args.provider, absent=args.absent)
             echo(_dump(tool))
         else:
-            adapted = adapt(schema, args.provider)
+            adapted = adapt(schema, args.provider, absent=args.absent)
             echo(_dump(adapted.schema))
         for change in adapted.changes:
             echo(f"changed {change}", file=sys.stderr)
@@ -74,31 +78,27 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         schema = _load(args.schema)
         chosen = [p for p in PROVIDERS if p != "generic"] if args.provider == "all" else [args.provider]
-        report = {}
-        results = {provider: adapt(schema, provider) for provider in chosen}
+        results = {provider: adapt(schema, provider, absent=args.absent) for provider in chosen}
+        found = summary(results)
         if args.report:
             from . import visual
 
-            save_report(args.report, visual.draw(results), visual.report(results))
-        for provider, adapted in results.items():
-            report[provider] = {"changes": [str(c) for c in adapted.changes], "warnings": adapted.warnings, "problems": adapted.problems}
+            save_report(args.report, visual.draw(results, found), visual.report(results, found))
         if args.json:
-            echo(_dump(report))
-        else:
-            for provider, data in report.items():
-                status = "ok" if not data["problems"] else "PROBLEMS"
-                echo(f"{provider}: {len(data['changes'])} change(s), {status}")
-                for line in data["changes"]:
-                    echo(f"  - {line}")
-                for line in data["warnings"]:
-                    echo(f"  ~ {line}")
-                for line in data["problems"]:
-                    echo(f"  ! {line}")
-        return 1 if any(d["problems"] for d in report.values()) else 0
+            echo(_dump(found))
+            return 1 if any(one["problems"] for one in found.values()) else 0
+        table([["", *found], *matrix(found)], indent=0)
+        for provider, one in found.items():
+            echo(f"\n{provider}: {len(one['changes'])} change(s), {'PROBLEMS' if one['problems'] else 'ok'}")
+            for sign, lines in (("-", one["changes"]), ("~", one["warnings"]), ("!", one["problems"]), ("lost", grouped(one["losses"])),
+                                ("not tried:", [", ".join(one["untried"][:4])] * bool(one["untried"]))):
+                for line in lines:
+                    echo(f"  {sign} {line}")
+        return 1 if any(one["problems"] for one in found.values()) else 0
     schema = _load(args.schema)
     answer = _load(args.answer)
     if args.provider:
-        adapted = adapt(schema, args.provider)
+        adapted = adapt(schema, args.provider, absent=args.absent)
         answer = adapted.restore(answer)
         errors = adapted.validate(answer, restored=True)
     else:

@@ -16,6 +16,7 @@ import jsonschema
 from encode import CHECKER, Encoder, as_json_schema, nulls_added, same
 from referees import (
     anthropic_transformed,
+    by_pydantic_ai,
     google_schema,
     leads_nowhere,
     openai_accepts,
@@ -23,7 +24,7 @@ from referees import (
     verdicts,
 )
 
-from brillq_schema import adapt, validate
+from brillq_schema import adapt, trial, validate
 
 warnings.simplefilter("ignore", FutureWarning)  # Python has one for patterns such as [[a], which jsonschema compiles as they are
 PROVIDERS = ("openai", "anthropic", "gemini")
@@ -76,7 +77,8 @@ def _theirs(reference: Any, data: Any) -> str:
 
 
 def _provider(provider: str, schema: Any, tests: list[dict[str, Any]], reference: Any) -> dict[str, Any]:
-    out: dict[str, Any] = {"raw": verdicts(provider, schema), "sdk": _sdk(provider, schema, tests, reference)}
+    out: dict[str, Any] = {"raw": verdicts(provider, schema), "sdk": _sdk(provider, schema, tests, reference),
+                           "converted": _sdk(provider, schema, tests, reference, converted=True)}
     try:
         adapted = adapt(schema, provider)
     except ValueError as error:
@@ -85,14 +87,16 @@ def _provider(provider: str, schema: Any, tests: list[dict[str, Any]], reference
         return {**out, "adapt": "crash", "detail": [f"{type(error).__name__}: {error}"]}
     if adapted.problems:
         return {**out, "adapt": "problems", "detail": adapted.problems}
-    out.update({"adapt": "ok", "warned": adapted.warnings, "referees": verdicts(provider, adapted.schema), "trips": []})
+    losses = trial(adapted).losses  # found without the instances
+    out.update({"adapt": "ok", "warned": adapted.warnings, "referees": verdicts(provider, adapted.schema), "losses": len(losses), "trips": []})
     encoder = Encoder(as_json_schema(adapted.schema) if provider == "gemini" else adapted.schema)
     listed = set(_names(schema, "properties"))
     for test in tests:
         written = encoder.write({"value": test["data"]} if adapted.wrapped else test["data"])
         fits = encoder.fits(written)
         slip = any(name != name.strip() and name.strip() in listed for name in _names(test["data"]))
-        trip = {"mark": test["valid"], "fits": fits, "why": [] if fits else encoder.reasons(written), "slip": slip}
+        trip = {"mark": test["valid"], "fits": fits, "why": [] if fits else encoder.reasons(written), "slip": slip,
+                "foreseen": any(loss.changed == fits for loss in losses)}
         try:
             data, errors = adapted.parse(json.dumps(written))
         except Exception as error:
@@ -103,13 +107,29 @@ def _provider(provider: str, schema: Any, tests: list[dict[str, Any]], reference
         # Without a report the answer goes on to the program, so it has to be right by the original schema.
         trip["missed"] = not errors and _theirs(reference, data) != "valid"
         out["trips"].append(trip)
+    if provider == "openai":
+        out["sign"] = _with_a_sign(schema, tests)
     return out
 
 
-def _sdk(provider: str, schema: Any, tests: list[dict[str, Any]], reference: Any) -> dict[str, Any]:
-    """The baseline: the schema as the SDK of the provider prepares it, without any check of the answer."""
+def _with_a_sign(schema: Any, tests: list[dict[str, Any]]) -> dict[str, Any]:
+    """The other form for OpenAI, with a word of its own for what is left out: who takes it, and how valid instances come back."""
+    adapted = adapt(schema, "openai", absent="object")
+    encoder, back = Encoder(adapted.schema), []
+    for data in (test["data"] for test in tests if test["valid"]):
+        written = encoder.write({"value": data} if adapted.wrapped else data)
+        if encoder.fits(written):
+            value, errors = adapted.parse(json.dumps(written))
+            back.append("wrongly reported" if errors else "same" if same(value, data) else "different")
+        else:
+            back.append("cannot be written")
+    return {"taken": adapted.ok and not any(verdicts("openai", adapted.schema).values()), "back": back}
+
+
+def _sdk(provider: str, schema: Any, tests: list[dict[str, Any]], reference: Any, converted: bool = False) -> dict[str, Any]:
+    """The baseline: the schema as the SDK of the provider, or pydantic-ai, prepares it, without any check of the answer."""
     try:
-        prepared = SDK[provider](schema)
+        prepared = by_pydantic_ai(provider, schema) if converted else SDK[provider](schema)
         if leads_nowhere(prepared):
             raise ValueError("a reference leads nowhere")
         plain = as_json_schema(_lower_types(prepared)) if provider == "gemini" else prepared
@@ -199,6 +219,8 @@ def _summary(rows: list[dict[str, Any]], provider: str) -> dict[str, Any]:
     trips = [trip for part in fine for trip in part["trips"]]
     valid, invalid = [t for t in trips if t["mark"]], [t for t in trips if not t["mark"]]
     written = [t for t in valid if t["fits"]]
+    lost = [t for t in valid if not _whole(t)]
+    safe = [t for part in fine if not part["losses"] for t in part["trips"] if t["mark"]]
     sdk = [part["sdk"] for part in parts]
     sdk_trips = [trip for one in sdk for trip in one["trips"]]
     sdk_valid, sdk_invalid = [t for t in sdk_trips if t["mark"]], [t for t in sdk_trips if not t["mark"]]
@@ -209,6 +231,7 @@ def _summary(rows: list[dict[str, Any]], provider: str) -> dict[str, Any]:
             "sent as it is": share(sum(_fits_as_it_is(part, provider) for part in tested), len(tested)),
             "prepared by the SDK": share(sum(_sdk_right(part["sdk"]) for part in tested), len(tested)),
             "prepared by the SDK, answer checked by jsonschema": share(sum(_sdk_checked(part["sdk"]) for part in tested), len(tested)),
+            "converted by pydantic-ai, answer checked by jsonschema": share(sum(_sdk_checked(part["converted"]) for part in tested), len(tested)),
             "adapted by brillq-schema": share(sum(map(_right, tested)), len(tested))},
         "adapt": {**_count(part["adapt"] for part in parts), "without a problem": share(len(fine), len(parts)),
                   "of these, within the limits of every model": share(sum(not part["warned"] for part in fine), len(fine))},
@@ -216,6 +239,7 @@ def _summary(rows: list[dict[str, Any]], provider: str) -> dict[str, Any]:
         "without a problem by collection": {
             name: share(sum(part["adapt"] == "ok" for other, part in zip(names, parts) if other == name), names.count(name))
             for name in sorted(set(names))},
+        "schemas for which the trial found no loss": share(sum(not part["losses"] for part in fine), len(fine)),
         "referees": {name: {"schema as it is": share(sum(not part["raw"][name] for part in parts), len(parts)),
                             "adapted schema": share(sum(not part["referees"][name] for part in fine), len(fine))}
                      for name in parts[0]["raw"]},
@@ -224,7 +248,11 @@ def _summary(rows: list[dict[str, Any]], provider: str) -> dict[str, Any]:
             "reasons against": _count(why for t in valid for why in t["why"]),
             "of these with a stray space in a listed name": sum(t["slip"] for t in valid if not t["fits"]),
             "come back": _count(t.get("back", "crash") for t in written),
+            "lost, and the trial of the schema found such a loss": share(sum(t["foreseen"] for t in lost), len(lost)),
+            "as they were, where the trial found no loss": share(sum(_whole(t) for t in safe), len(safe)),
             "wrongly reported": share(sum(t.get("reported", True) for t in written), len(written))},
+        **({"with absent=object": {"taken by the referees": share(sum(part["sign"]["taken"] for part in fine), len(fine)),
+                                   "valid instances": _count(back for part in fine for back in part["sign"]["back"])}} if provider == "openai" else {}),
         "invalid instances": {
             "that the provider's schema lets through": share(sum(t["fits"] for t in invalid), len(invalid)),
             "reported": share(sum(t.get("reported", True) for t in invalid), len(invalid)),
@@ -237,6 +265,11 @@ def _summary(rows: list[dict[str, Any]], provider: str) -> dict[str, Any]:
             "invalid instances let through": share(len(passed), len(sdk_invalid)),
             "let through, constraint not even described": _count(keyword for t in passed for keyword in t["lost"])},
     }
+
+
+def _whole(trip: dict[str, Any]) -> bool:
+    """Whether a valid instance can be written and comes back as it was."""
+    return bool(trip["fits"]) and trip.get("back") == "same"
 
 
 def _fits_as_it_is(part: dict[str, Any], provider: str) -> bool:

@@ -224,16 +224,17 @@ def study(path: Path) -> list[tuple[str, str]]:
 
     schema = json.loads(path.read_text(encoding="utf-8"))["schema"]
     out = []
-    for provider in ("openai", "anthropic", "gemini"):
+    for provider, absent in (("openai", "null"), ("openai", "object"), ("anthropic", "null"), ("gemini", "null")):
         try:
-            adapted = adapt(schema, provider)
+            adapted = adapt(schema, provider, absent=absent)
         except ValueError:
             continue
         if adapted.ok:
             said = verdicts(provider, adapted.schema)
             if provider == "openai":
                 said["form of openai-java"] = official_form(adapted.schema)
-            out += [(f"{provider}, {name}", f"{path.name}: {verdict}" if verdict else "") for name, verdict in said.items()]
+            form = f"{provider} with absent={absent}" if absent != "null" else provider
+            out += [(f"{form}, {name}", f"{path.name}: {verdict}" if verdict else "") for name, verdict in said.items()]
     return out
 
 
@@ -241,11 +242,11 @@ def judge(cache: Path, jobs: int) -> bool:
     """Give every adapted schema of the collection to every referee, and say what they change or refuse."""
     from importlib.metadata import version
 
-    from run import TOOLS
-    from run import fetch as download
+    from run import SOURCES, TOOLS
+    from sources import fetch as download
 
     print("installed: " + ", ".join(f"{name} {version(name)}" for name in TOOLS))
-    paths = sorted((download("MaskBench", cache) / "maskbench" / "data").glob("*.json"))
+    paths = sorted((download("MaskBench", SOURCES["MaskBench"], cache) / "maskbench" / "data").glob("*.json"))
     taken, refused = Counter[str](), {}
     with ProcessPoolExecutor(jobs) as pool:
         for one in pool.map(study, paths, chunksize=40):

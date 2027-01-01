@@ -1,5 +1,5 @@
 {
- "measured": "2026-12-31",
+ "measured": "2027-01-01",
  "half": "held-out",
  "sources": [
   {
@@ -1489,6 +1489,13 @@
        "low": 52.5,
        "high": 55.29
       },
+      "converted by pydantic-ai, answer checked by jsonschema": {
+       "count": 3222,
+       "of": 4902,
+       "percent": 65.73,
+       "low": 64.39,
+       "high": 67.04
+      },
       "adapted by brillq-schema": {
        "count": 3643,
        "of": 4902,
@@ -1638,6 +1645,13 @@
        "high": 42.14
       }
      },
+     "schemas for which the trial found no loss": {
+      "count": 1295,
+      "of": 4327,
+      "percent": 29.93,
+      "low": 28.58,
+      "high": 31.31
+     },
      "referees": {
       "openai": {
        "schema as it is": {
@@ -1691,12 +1705,39 @@
        "same": 4961,
        "nulls": 77
       },
+      "lost, and the trial of the schema found such a loss": {
+       "count": 465,
+       "of": 465,
+       "percent": 100.0,
+       "low": 99.18,
+       "high": 100.0
+      },
+      "as they were, where the trial found no loss": {
+       "count": 1411,
+       "of": 1411,
+       "percent": 100.0,
+       "low": 99.73,
+       "high": 100.0
+      },
       "wrongly reported": {
        "count": 0,
        "of": 5038,
        "percent": 0.0,
        "low": 0.0,
        "high": 0.08
+      }
+     },
+     "with absent=object": {
+      "taken by the referees": {
+       "count": 4327,
+       "of": 4327,
+       "percent": 100.0,
+       "low": 99.91,
+       "high": 100.0
+      },
+      "valid instances": {
+       "same": 5038,
+       "cannot be written": 388
       }
      },
      "invalid instances": {
@@ -1708,13 +1749,13 @@
        "high": 3.87
       },
       "reported": {
-       "count": 8257,
+       "count": 8256,
        "of": 8419,
-       "percent": 98.08,
-       "low": 97.76,
-       "high": 98.35
+       "percent": 98.06,
+       "low": 97.75,
+       "high": 98.34
       },
-      "mistake has no form in the provider's schema": 162,
+      "mistake has no form in the provider's schema": 163,
       "missed": {
        "count": 0,
        "of": 8419,
@@ -1781,6 +1822,13 @@
        "low": 58.8,
        "high": 61.54
       },
+      "converted by pydantic-ai, answer checked by jsonschema": {
+       "count": 3366,
+       "of": 4902,
+       "percent": 68.67,
+       "low": 67.35,
+       "high": 69.95
+      },
       "adapted by brillq-schema": {
        "count": 3687,
        "of": 4902,
@@ -1801,11 +1849,11 @@
        "high": 79.2
       },
       "of these, within the limits of every model": {
-       "count": 4135,
+       "count": 3994,
        "of": 4423,
-       "percent": 93.49,
-       "low": 92.72,
-       "high": 94.18
+       "percent": 90.3,
+       "low": 89.39,
+       "high": 91.14
       }
      },
      "problems": {
@@ -1927,6 +1975,13 @@
        "high": 42.14
       }
      },
+     "schemas for which the trial found no loss": {
+      "count": 1399,
+      "of": 4423,
+      "percent": 31.63,
+      "low": 30.28,
+      "high": 33.02
+     },
      "referees": {
       "anthropic": {
        "schema as it is": {
@@ -1960,6 +2015,20 @@
       "of these with a stray space in a listed name": 96,
       "come back": {
        "same": 5113
+      },
+      "lost, and the trial of the schema found such a loss": {
+       "count": 404,
+       "of": 404,
+       "percent": 100.0,
+       "low": 99.06,
+       "high": 100.0
+      },
+      "as they were, where the trial found no loss": {
+       "count": 1536,
+       "of": 1536,
+       "percent": 100.0,
+       "low": 99.75,
+       "high": 100.0
       },
       "wrongly reported": {
        "count": 0,
@@ -2040,25 +2109,32 @@
        "high": 1.37
       },
       "prepared by the SDK": {
-       "count": 1581,
+       "count": 1560,
        "of": 4902,
-       "percent": 32.25,
-       "low": 30.96,
-       "high": 33.57
+       "percent": 31.82,
+       "low": 30.53,
+       "high": 33.14
       },
       "prepared by the SDK, answer checked by jsonschema": {
-       "count": 1581,
+       "count": 1560,
        "of": 4902,
-       "percent": 32.25,
-       "low": 30.96,
-       "high": 33.57
+       "percent": 31.82,
+       "low": 30.53,
+       "high": 33.14
+      },
+      "converted by pydantic-ai, answer checked by jsonschema": {
+       "count": 2239,
+       "of": 4902,
+       "percent": 45.68,
+       "low": 44.28,
+       "high": 47.07
       },
       "adapted by brillq-schema": {
-       "count": 3872,
+       "count": 3605,
        "of": 4902,
-       "percent": 78.99,
-       "low": 77.83,
-       "high": 80.11
+       "percent": 73.54,
+       "low": 72.29,
+       "high": 74.76
       }
      },
      "adapt": {
@@ -2081,7 +2157,7 @@
       }
      },
      "problems": {
-      "an object with arbitrary properties cannot be expressed for gemini": 695,
+      "an object with arbitrary properties cannot be expressed for gemini": 696,
       "a value of any type cannot be expressed for gemini": 527,
       "an array with items of any type cannot be expressed for gemini": 311,
       "the recursive reference cannot be expressed for gemini": 183,
@@ -2201,6 +2277,13 @@
        "high": 42.14
       }
      },
+     "schemas for which the trial found no loss": {
+      "count": 1330,
+      "of": 4260,
+      "percent": 31.22,
+      "low": 29.85,
+      "high": 32.63
+     },
      "referees": {
       "gemini": {
        "schema as it is": {
@@ -2237,34 +2320,50 @@
      },
      "valid instances": {
       "that can be written": {
-       "count": 5354,
+       "count": 4975,
        "of": 5355,
-       "percent": 99.98,
-       "low": 99.89,
-       "high": 100.0
+       "percent": 92.9,
+       "low": 92.18,
+       "high": 93.56
       },
       "reasons against": {
+       "additionalProperties": 377,
+       "type": 2,
        "minimum": 1
       },
-      "of these with a stray space in a listed name": 0,
+      "of these with a stray space in a listed name": 91,
       "come back": {
-       "same": 5354
+       "same": 4975
+      },
+      "lost, and the trial of the schema found such a loss": {
+       "count": 380,
+       "of": 380,
+       "percent": 100.0,
+       "low": 99.0,
+       "high": 100.0
+      },
+      "as they were, where the trial found no loss": {
+       "count": 1503,
+       "of": 1503,
+       "percent": 100.0,
+       "low": 99.75,
+       "high": 100.0
       },
       "wrongly reported": {
-       "count": 1,
-       "of": 5354,
-       "percent": 0.02,
+       "count": 0,
+       "of": 4975,
+       "percent": 0.0,
        "low": 0.0,
-       "high": 0.11
+       "high": 0.08
       }
      },
      "invalid instances": {
       "that the provider's schema lets through": {
-       "count": 1011,
+       "count": 261,
        "of": 8245,
-       "percent": 12.26,
-       "low": 11.57,
-       "high": 12.99
+       "percent": 3.17,
+       "low": 2.81,
+       "high": 3.57
       },
       "reported": {
        "count": 8230,
@@ -2298,11 +2397,11 @@
        "high": 29.56
       },
       "valid instances that can be written": {
-       "count": 1698,
+       "count": 1675,
        "of": 1698,
-       "percent": 100.0,
-       "low": 99.77,
-       "high": 100.0
+       "percent": 98.65,
+       "low": 97.98,
+       "high": 99.1
       },
       "invalid instances let through": {
        "count": 0,
