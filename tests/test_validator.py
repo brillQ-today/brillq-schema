@@ -194,6 +194,9 @@ def test_one_thing_is_told_as_one():
                                                "more": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string"}}}}
     told = [error.message for error in validate({"name": "", "tags": ["a", "b"], "more": {}}, schema)]
     assert told == ["must have at least 1 character", "must have at most 1 item", "must have at least 1 property"]
+    number = {"contains": {"type": "integer"}, "minContains": 3}
+    assert [error.message for have in ([1], [1, 2]) for error in validate(have, number)] == [
+        "1 item matches contains, expected at least 3", "2 items match contains, expected at least 3"]
     hints = adapt(schema, "anthropic").schema["properties"]
     assert [hints[name]["description"] for name in ("name", "tags", "more")] == [
         "Constraints: at least 1 character.", "Constraints: at most 1 item.", "Constraints: at least 1 property."]

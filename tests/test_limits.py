@@ -163,7 +163,7 @@ def test_warnings_are_shown_and_do_not_count_as_problems(tmp_path, capsys):
     path.write_text(json.dumps(record({f"p{number}": {"type": "string"} for number in range(30)}, required=False)), encoding="utf-8")
     assert main(["check", str(path), "--provider", "anthropic"]) == 0
     out = capsys.readouterr().out
-    assert "anthropic: 0 change(s), ok\n  ~ 30 optional properties: models up to version 5.5" in out
+    assert "anthropic: 0 changes, ok\n  ~ 30 optional properties: models up to version 5.5" in out
     assert main(["check", str(path), "--json"]) == 0
     assert [len(one["warnings"]) for one in json.loads(capsys.readouterr().out).values()] == [0, 1, 0]
     assert main(["adapt", str(path), "--provider", "anthropic"]) == 0

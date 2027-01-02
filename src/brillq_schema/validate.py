@@ -246,7 +246,7 @@ class Validator:
             low, high = schema.get("minContains", 1), schema.get("maxContains")
             if found < low or (high is not None and found > high):
                 wanted = f"at least {low}" + (f" and at most {high}" if high is not None else "")
-                yield Error(path, f"{found} item(s) match contains, expected {wanted}", "contains")
+                yield Error(path, f"{counted(found, 'item matches', 'items match')} contains, expected {wanted}", "contains")
         if "unevaluatedItems" in schema:
             done = self._evaluated_items(value, schema, but="unevaluatedItems")
             for index in sorted(set(range(len(value))) - done):

@@ -207,7 +207,7 @@ cannot be given      nothing                    nothing                      not
 comes back changed   1 place                    nothing                      nothing
 nearest limit        2 of 10 levels of objects  4 of 24 optional properties  none published
 
-openai: 5 change(s), ok
+openai: 5 changes, ok
   - /properties/website: format described (uri)
   - /properties/tags: uniqueItems described
   - /properties/attributes: additionalProperties converted (map became a list of key and value pairs)

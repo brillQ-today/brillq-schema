@@ -11,7 +11,7 @@ from . import __version__
 from ._console import echo, report_option, run_cli, save_report, table
 from .adapt import PROVIDERS, adapt, as_tool, load_schema
 from .compare import grouped, matrix, summary
-from .validate import validate
+from .validate import counted, validate
 
 
 def _load(path: str) -> object:
@@ -89,7 +89,7 @@ def _main(argv: list[str] | None = None) -> int:
             return 1 if any(one["problems"] for one in found.values()) else 0
         table([["", *found], *matrix(found)], indent=0)
         for provider, one in found.items():
-            echo(f"\n{provider}: {len(one['changes'])} change(s), {'PROBLEMS' if one['problems'] else 'ok'}")
+            echo(f"\n{provider}: {counted(len(one['changes']), 'change', 'changes')}, {'PROBLEMS' if one['problems'] else 'ok'}")
             for sign, lines in (("-", one["changes"]), ("~", one["warnings"]), ("!", one["problems"]), ("lost", grouped(one["losses"])),
                                 ("not tried:", ["; ".join(one["untried"][:4])] * bool(one["untried"]))):
                 for line in lines:
