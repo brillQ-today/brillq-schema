@@ -195,7 +195,7 @@ brillq-schema adapt order.schema.json --provider openai --tool create_order --de
 brillq-schema validate answer.json --schema order.schema.json --provider openai
 ```
 
-Output of `check` (the details of the other two follow in the same way; `--json` gives all of it as data):
+Output of `check` for [`examples/order.schema.json`](examples/order.schema.json) (the details of the other two follow in the same way; `--json` gives all of it as data):
 
 ```text
                      openai                     anthropic                    gemini

@@ -1,4 +1,5 @@
 include CHANGELOG.md CITATION.cff CONTRIBUTING.md SECURITY.md
 graft tests
+graft examples
 graft skills
 global-exclude *.py[cod]

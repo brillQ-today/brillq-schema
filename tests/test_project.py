@@ -9,6 +9,7 @@ from urllib.parse import unquote
 import pytest
 
 import brillq_schema
+from brillq_schema.cli import main
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -33,6 +34,12 @@ def test_links_lead_somewhere(name):
     assert sorted(file for file in files if not (ROOT / file).exists()) == []
     headings = {re.sub(r"[^\w\- ]", "", line.lower()).replace(" ", "-") for line in re.findall(r"^#+ (.+)$", text, re.M)}
     assert {target[1:] for target in targets if target.startswith("#")} <= headings
+
+
+def test_the_readme_shows_what_check_prints(capsys):
+    shown = re.search(r"(?s)```text\n( +openai +anthropic .*?\n)```", read("README.md"))[1]
+    assert main(["check", str(ROOT / "examples" / "order.schema.json")]) == 0
+    assert capsys.readouterr().out.startswith(f"{shown}\nanthropic: ")
 
 
 @pytest.mark.skipif(not (ROOT / "validation").is_dir(), reason="the source archive has no measurement")
