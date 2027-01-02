@@ -187,3 +187,13 @@ def test_references_reach_the_provider_as_definitions():
         assert Validator(adapted.schema).ok({"a": "x", "b": 1, "c": "y"}) and not Validator(adapted.schema).ok({"a": "x", "b": "1", "c": "y"})
     with pytest.raises(ValueError, match="more than one possible target"):
         adapt({"$ref": "tree", "$id": "https://example.com/strict", "$dynamicAnchor": "node", "$defs": {"T": TREE}}, "openai")
+
+
+def test_one_thing_is_told_as_one():
+    schema = {"type": "object", "properties": {"name": {"type": "string", "minLength": 1}, "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 1},
+                                               "more": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string"}}}}
+    told = [error.message for error in validate({"name": "", "tags": ["a", "b"], "more": {}}, schema)]
+    assert told == ["must have at least 1 character", "must have at most 1 item", "must have at least 1 property"]
+    hints = adapt(schema, "anthropic").schema["properties"]
+    assert [hints[name]["description"] for name in ("name", "tags", "more")] == [
+        "Constraints: at least 1 character.", "Constraints: at most 1 item.", "Constraints: at least 1 property."]

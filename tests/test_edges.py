@@ -133,7 +133,7 @@ def test_a_keyword_that_forbids_nothing_is_not_written_into_the_description(prov
     assert "description" not in adapted and "description" not in adapted["properties"]["x"]
     assert {change.detail for change in result.changes} == {"it forbids nothing"}
     again, _ = adapted_field({**part, "minProperties": 1, "propertyNames": {"pattern": "^x"}}, "openai")
-    assert again["description"] == 'Constraints: at least 1 properties; propertyNames: {"pattern": "^x"}.'
+    assert again["description"] == 'Constraints: at least 1 property; propertyNames: {"pattern": "^x"}.'
 
 
 @pytest.mark.parametrize("provider", ["openai", "anthropic", "gemini"])

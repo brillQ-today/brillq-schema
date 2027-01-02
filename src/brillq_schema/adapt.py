@@ -57,7 +57,7 @@ from urllib.parse import unquote
 from .patterns import looks_around
 from .references import SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_VALUES, References
 from .restore import MARK, Reader, Writer
-from .validate import Error, Validator, equal, is_multiple, validate
+from .validate import Error, Validator, counted, equal, is_multiple, validate
 
 PROVIDERS = ("openai", "anthropic", "gemini", "generic")
 OPENAI_FORMATS = {"date-time", "time", "date", "duration", "email", "hostname", "ipv4", "ipv6", "uuid"}
@@ -175,8 +175,6 @@ class Adapted:
 # --------------------------------------------------------------------------- helpers
 
 HINT = {
-    "minLength": "at least {} characters",
-    "maxLength": "at most {} characters",
     "pattern": "must match the regular expression {}",
     "format": "format {}",
     "minimum": "at least {}",
@@ -184,13 +182,17 @@ HINT = {
     "exclusiveMinimum": "greater than {}",
     "exclusiveMaximum": "less than {}",
     "multipleOf": "a multiple of {}",
-    "minItems": "at least {} items",
-    "maxItems": "at most {} items",
-    "minProperties": "at least {} properties",
-    "maxProperties": "at most {} properties",
     "default": "default {}",
     "const": "always {}",
     "enum": "one of {}",
+}
+SIZES = {
+    "minLength": ("at least", "character", "characters"),
+    "maxLength": ("at most", "character", "characters"),
+    "minItems": ("at least", "item", "items"),
+    "maxItems": ("at most", "item", "items"),
+    "minProperties": ("at least", "property", "properties"),
+    "maxProperties": ("at most", "property", "properties"),
 }
 
 
@@ -203,6 +205,9 @@ def _hint(keyword: str, value: Any) -> str:
         return HINT[keyword].format(value)
     if keyword in HINT:
         return HINT[keyword].format(json.dumps(value, ensure_ascii=False))
+    if keyword in SIZES:
+        bound, one, more = SIZES[keyword]
+        return f"{bound} {counted(json.dumps(value, ensure_ascii=False), one, more)}"
     if keyword == "not":
         return "must not match " + json.dumps(value, ensure_ascii=False)
     return f"{keyword}: {json.dumps(value, ensure_ascii=False)}"
@@ -568,7 +573,7 @@ class _Adapter:
         for part in parts:
             merged = _intersect(merged, self.flatten(part, path, used))
         if parts:
-            self.note(path, "allOf", "converted", f"merged {len(parts)} schemas")
+            self.note(path, "allOf", "converted", f"merged {counted(len(parts), 'schema', 'schemas')}")
         return merged
 
     # ------------------------------------------------------------------ one schema

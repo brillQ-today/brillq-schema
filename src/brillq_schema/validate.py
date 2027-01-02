@@ -28,6 +28,11 @@ class Error:
         return f"{self.path or '$'}: {self.message}"
 
 
+def counted(number: object, one: str, more: str) -> str:
+    """``1 property`` or ``2 properties``."""
+    return f"{number} {one if str(number) == '1' else more}"
+
+
 def _is_finite(value: float) -> bool:
     return isinstance(value, int) or math.isfinite(value)  # an int may be too large for a float
 
@@ -189,9 +194,9 @@ class Validator:
     def _string(self, value: str, schema: Mapping[str, Any], path: str) -> Iterator[Error]:
         length = len(value)
         if "minLength" in schema and length < schema["minLength"]:
-            yield Error(path, f"must have at least {schema['minLength']} characters", "minLength")
+            yield Error(path, f"must have at least {counted(schema['minLength'], 'character', 'characters')}", "minLength")
         if "maxLength" in schema and length > schema["maxLength"]:
-            yield Error(path, f"must have at most {schema['maxLength']} characters", "maxLength")
+            yield Error(path, f"must have at most {counted(schema['maxLength'], 'character', 'characters')}", "maxLength")
         if "pattern" in schema and not compile_pattern(schema["pattern"]).search(value):
             yield Error(path, f"must match the pattern {schema['pattern']}", "pattern")
         if "format" in schema and not is_format(schema["format"], value):
@@ -219,9 +224,9 @@ class Validator:
 
     def _array(self, value: list[Any], schema: Mapping[str, Any], path: str) -> Iterator[Error]:
         if "minItems" in schema and len(value) < schema["minItems"]:
-            yield Error(path, f"must have at least {schema['minItems']} items", "minItems")
+            yield Error(path, f"must have at least {counted(schema['minItems'], 'item', 'items')}", "minItems")
         if "maxItems" in schema and len(value) > schema["maxItems"]:
-            yield Error(path, f"must have at most {schema['maxItems']} items", "maxItems")
+            yield Error(path, f"must have at most {counted(schema['maxItems'], 'item', 'items')}", "maxItems")
         if schema.get("uniqueItems"):
             seen: set[Hashable] = set()
             for i, item in enumerate(value):
@@ -252,9 +257,9 @@ class Validator:
             if name not in value:
                 yield Error(f"{path}.{name}", "is required", "required")
         if "minProperties" in schema and len(value) < schema["minProperties"]:
-            yield Error(path, f"must have at least {schema['minProperties']} properties", "minProperties")
+            yield Error(path, f"must have at least {counted(schema['minProperties'], 'property', 'properties')}", "minProperties")
         if "maxProperties" in schema and len(value) > schema["maxProperties"]:
-            yield Error(path, f"must have at most {schema['maxProperties']} properties", "maxProperties")
+            yield Error(path, f"must have at most {counted(schema['maxProperties'], 'property', 'properties')}", "maxProperties")
         for name, needed in {**schema.get("dependencies", {}), **schema.get("dependentSchemas", {})}.items():
             if name in value and not isinstance(needed, list):
                 yield from self._errors(value, needed, path)

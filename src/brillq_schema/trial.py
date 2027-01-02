@@ -24,7 +24,7 @@ from typing import Any
 from .adapt import ANNOTATIONS, KEYWORD_TYPES, Adapted
 from .patterns import PatternError, compile_pattern
 from .restore import Reader, Writer
-from .validate import Validator, _identity, equal
+from .validate import Validator, _identity, counted, equal
 
 MOST = 500_000  # steps of work for one schema, nearly all of them a part of a value held against a part of a schema
 MANY, LONG = 100, 10_000  # items and characters at the edge of a bound; longer lists and texts are not tried
@@ -393,7 +393,7 @@ class _Explorer:
         if text is not NOTHING and not patterns and not formats:
             for size in {low, high} - {0, len(text)}:
                 if size <= LONG:
-                    yield "a" * int(size), path, f"{size} characters"
+                    yield "a" * int(size), path, counted(size, "character", "characters")
 
     def of_number(self, held: list[Part], path: str, whole: bool = False) -> Examples:
         def read(*keys: str) -> list[Fraction]:
