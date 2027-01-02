@@ -53,7 +53,10 @@ _PART = re.compile(r"""
 """, re.S | re.X)
 
 
-@functools.lru_cache(maxsize=512)
+class PatternError(ValueError):
+    """A pattern that is not valid, or that asks for what Python does not know."""
+
+
 def compile_pattern(pattern: str) -> re.Pattern[str]:
     """A JSON Schema pattern as a Python one.
 
@@ -62,10 +65,19 @@ def compile_pattern(pattern: str) -> re.Pattern[str]:
     named groups are written ``(?<name>...)``. The anchors and flags that
     only Python has keep the meaning they have in Python.
     """
+    compiled = _compiled(pattern)
+    if isinstance(compiled, str):
+        raise PatternError(compiled)
+    return compiled
+
+
+@functools.lru_cache(maxsize=512)
+def _compiled(pattern: str) -> re.Pattern[str] | str:
+    """The pattern for Python, or why there is none: either is worked out once."""
     try:
         return re.compile(_translate(pattern))
     except (re.error, ValueError, OverflowError) as error:
-        raise ValueError(f"the pattern {pattern!r} cannot be checked: {error}") from None
+        return f"the pattern {pattern if len(pattern) <= 200 else pattern[:197] + '...'!r} cannot be checked: {error}"
 
 
 def is_pattern(text: str) -> bool:
@@ -109,6 +121,8 @@ def _piece(part: re.Match[str], inside: bool, first: bool, strict: bool) -> str:
     """What Python calls one special part of a pattern."""
     text = part[0]
     if part["set"]:
+        if part["set"] in "DWS" and not inside:  # the same characters, in the form that Python compiles faster
+            return f"[^{_SETS[part['set'].lower()]}]{part['dash'] or ''}"
         content = _SETS.get(part["set"]) or _property(part["property"], part["set"][0] == "p")
         return content + ("\\-" if part["dash"] else "") if inside else f"[{content}]{part['dash'] or ''}"
     if part["code"]:

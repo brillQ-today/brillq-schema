@@ -91,7 +91,7 @@ def _main(argv: list[str] | None = None) -> int:
         for provider, one in found.items():
             echo(f"\n{provider}: {len(one['changes'])} change(s), {'PROBLEMS' if one['problems'] else 'ok'}")
             for sign, lines in (("-", one["changes"]), ("~", one["warnings"]), ("!", one["problems"]), ("lost", grouped(one["losses"])),
-                                ("not tried:", [", ".join(one["untried"][:4])] * bool(one["untried"]))):
+                                ("not tried:", ["; ".join(one["untried"][:4])] * bool(one["untried"]))):
                 for line in lines:
                     echo(f"  {sign} {line}")
         return 1 if any(one["problems"] for one in found.values()) else 0

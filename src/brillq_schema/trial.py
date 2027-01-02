@@ -22,7 +22,7 @@ from itertools import accumulate, islice
 from typing import Any
 
 from .adapt import ANNOTATIONS, KEYWORD_TYPES, Adapted
-from .patterns import compile_pattern
+from .patterns import PatternError, compile_pattern
 from .restore import Reader, Writer
 from .validate import Validator, _identity, equal
 
@@ -69,7 +69,7 @@ class Trial:
 
     losses: list[Loss] = field(default_factory=list)
     tried: int = 0  # values that the original schema accepts
-    untried: list[str] = field(default_factory=list)  # places for which no such value was found
+    untried: list[str] = field(default_factory=list)  # places for which no such value was found, with the reason when a pattern cannot be checked
 
 
 def trial(adapted: Adapted) -> Trial:
@@ -91,7 +91,11 @@ def _character(token: str) -> str:
 
 def _text(pattern: str, more: int) -> str:
     """A text that a pattern should match; what may repeat is there ``more`` times than it must."""
-    tokens = _TOKEN.findall(pattern)[::-1]
+    try:
+        compile_pattern(pattern)
+    except PatternError:  # its parts say nothing
+        return ""
+    tokens = _TOKEN.findall(pattern if len(pattern) <= LONG else "")[::-1]
 
     def read() -> str:
         options = [""]
@@ -140,6 +144,8 @@ class _Explorer:
         self.wrapper = "/properties/value" if adapted.wrapped else ""
         self.found: dict[tuple[str, bool], dict[str, None]] = {}  # what is lost at each place, and whether it is changed
         self.places: dict[str, bool] = {}  # every place, and whether a value was tried there
+        self.reasons: dict[str, str] = {}  # why no value fits a place, when a pattern cannot be checked
+        self.unclear = ""  # the same for the value that is being built
         self.tried = 0
         self.copies: dict[tuple[Any, ...], dict[str, Any]] = {}  # schemas without the keywords that are decided already
         self.bases: dict[tuple[int, ...], Any] = {}  # the smallest value for each schema
@@ -169,24 +175,58 @@ class _Explorer:
             most = 2 if changed else 6
             what = ("; " if changed else ", ").join([*found][:most]) + " and more" * (len(found) > most)
             losses.append(Loss(path.removeprefix(self.wrapper), what if changed else f"{what} cannot be given", changed))
-        untried = [path.removeprefix(self.wrapper) or "#" for path, tried in self.places.items()
-                   if not tried and all(self.places.get(above, True) for above in _up_to(path)[:-1])]
+        untried = []
+        for path, tried in self.places.items():
+            if not tried and all(self.places.get(above, True) for above in _up_to(path)[:-1]):
+                why = self.reasons.get(path) or next((why for place, why in self.reasons.items() if place.startswith(f"{path}/")), "")
+                untried.append((path.removeprefix(self.wrapper) or "#") + f": {why}" * bool(why))
         return Trial(losses, self.tried, untried + left)
 
     def attempt(self, value: Any, path: str, what: str) -> bool | None:
         """Write a value and read it back; false when the provider has no shape for it, None when there is nothing to try."""
         self.places.setdefault(path, False)
-        if value is NOTHING or not self.check.ok(value):
+        way = self.there_and_back(value)
+        if self.unclear and way is None:
+            self.reasons.setdefault(path, self.unclear)
+        self.unclear = ""
+        if way is None:
             return None
         self.places.update(dict.fromkeys(_up_to(path), True))
         self.tried += 1
-        form, error = self.writer.write(value)
-        if error:
+        back, possible = way
+        if not possible:
             self.found.setdefault((path, False), {})[what] = None
             return False
-        for place, how in self.differences(value, self.reader.restore(form), path):
+        for place, how in self.differences(value, back, path):
             self.found.setdefault((place, True), {})[how] = None
         return True
+
+    def there_and_back(self, value: Any) -> tuple[Any, bool] | None:
+        """What a value is after the way to the provider and back, and whether the provider has a shape for it. None when it cannot be tried."""
+        if value is NOTHING or not self.accepts(value):
+            return None
+        try:
+            form, error = self.writer.write(value)
+            return (self.reader.restore(form), True) if error is None else (None, False)
+        except PatternError as wrong:  # to tell which option an answer took
+            self.unclear = str(wrong)
+            return None
+
+    def accepts(self, value: Any, schema: Any = None) -> bool:
+        """Whether a schema takes a value. None counts as taken where a pattern cannot be checked."""
+        try:
+            return self.check.ok(value, schema)
+        except PatternError as error:
+            self.unclear = str(error)
+            return False
+
+    def finds(self, pattern: str, text: str) -> bool:
+        """Whether a pattern is found in a text; not where it cannot be checked."""
+        try:
+            return compile_pattern(pattern).search(text) is not None
+        except PatternError as error:
+            self.unclear = str(error)
+            return False
 
     def differences(self, value: Any, back: Any, path: str) -> Iterator[tuple[str, str]]:
         """Every place where a value came back as another one."""
@@ -292,7 +332,7 @@ class _Explorer:
 
     def only(self, schema: dict[str, Any], others: Iterator[Any], value: Any) -> Any:
         """The value of an option when the schema around it takes it: with ``oneOf`` no other option may. Else one of the others."""
-        return value if self.check.ok(value, schema) else next((one for one in others if self.check.ok(one, schema)), NOTHING)
+        return value if self.accepts(value, schema) else next((one for one in others if self.accepts(one, schema)), NOTHING)
 
     def listed(self, held: list[Part]) -> list[Any] | None:
         """The values that ``enum`` or ``const`` name and the other schemas allow, at most as many as are tried."""
@@ -311,7 +351,7 @@ class _Explorer:
         return sorted(found, key=lambda kind: (kind not in meant, kind == "null"))
 
     def fits(self, value: Any, held: list[Part]) -> bool:
-        return all(self.check.ok(value, schema) for schema, _ in held)
+        return all(self.accepts(value, schema) for schema, _ in held)
 
     def first(self, parts: list[Part]) -> Any:
         """The smallest value that fits all of these schemas."""
@@ -383,7 +423,7 @@ class _Explorer:
                 continue
             own = [(schema["properties"][key], f"{place}/properties/{key}")] if key in schema.get("properties", {}) else []
             own += [(sub, f"{place}/patternProperties/{pattern}") for pattern, sub in schema.get("patternProperties", {}).items()
-                    if compile_pattern(pattern).search(key)]
+                    if self.finds(pattern, key)]
             found += own or ([(schema["additionalProperties"], f"{place}/additionalProperties")] if "additionalProperties" in schema else [])
         return found
 
@@ -410,11 +450,17 @@ class _Explorer:
             if place not in places.values():
                 places[name] = place
                 value = self.first(subs)
-                if value is NOTHING or (yield build({**least, name: value}), place, "a property that is not listed") is False:
-                    continue
-                yield from self.relay(self.values(subs, place), place, lambda value, name=name: build({**least, name: value}))  # type: ignore[misc]
+                if value is NOTHING:
+                    yield from self.nothing(subs, place)
+                elif (yield build({**least, name: value}), place, "a property that is not listed") is not False:
+                    yield from self.relay(self.values(subs, place), place, lambda value, name=name: build({**least, name: value}))  # type: ignore[misc]
         every = {name: self.first(subs) for name, subs in names.items()}
         yield build({name: value for name, value in every.items() if value is not NOTHING}), path, "every property at once"
+
+    def nothing(self, parts: list[Part], path: str) -> Examples:
+        """A place for which there is no value is named as not tried, unless the schema closes it."""
+        if all(schema is not False for schema, _ in parts):
+            yield NOTHING, path, ""
 
     def keys(self, held: list[Part]) -> list[str]:
         """Names for properties that the schemas do not list, one for each pattern and a few others."""
@@ -483,7 +529,10 @@ class _Explorer:
                 return
             if index == listed:
                 value = next((one for one in self.near(subs) if not unique or one not in before), NOTHING)
-                if value is NOTHING or (yield build([*before, value]), place, "an item" + " after the listed ones" * (listed > 0)) is False:
+                if value is NOTHING:
+                    yield from self.nothing(subs, place)
+                    return
+                if (yield build([*before, value]), place, "an item" + " after the listed ones" * (listed > 0)) is False:
                     return
             yield from self.relay(self.values(subs, place), place, lambda value, before=before: build([*before, value]))  # type: ignore[misc]
         if max(low, 1) < high <= MANY:

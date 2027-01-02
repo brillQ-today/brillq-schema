@@ -165,6 +165,47 @@ def test_what_is_nested_too_deeply_is_not_tried():
 # ------------------------------------------------------------------ the values that are tried
 
 
+WRONG = {"type": "string", "pattern": "(ab"}
+WHY = "the pattern '(ab' cannot be checked: missing ), unterminated subpattern at position 0"
+STRING = {"type": "string"}
+
+
+@pytest.mark.parametrize("part, place", [
+    (WRONG, ""), ({"anyOf": [WRONG, {"type": "integer"}]}, "/anyOf/0"), ({"anyOf": [WRONG, STRING]}, ""), ({"type": "array", "items": WRONG}, "/items"),
+    ({"type": "array", "items": WRONG, "minItems": 1}, ""), ({"type": "string", "not": {"pattern": "(ab"}}, ""),
+    ({"type": "object", "patternProperties": {"(ab": STRING}}, "/additionalProperties"), ({"type": "object", "additionalProperties": WRONG}, "/additionalProperties"),
+    ({"type": "object", "patternProperties": {"(ab": STRING}, "additionalProperties": False, "minProperties": 1}, ""),
+    ({"type": "object", "propertyNames": {"pattern": "(ab"}, "additionalProperties": STRING}, "/additionalProperties")])
+def test_a_pattern_that_cannot_be_checked_stops_nothing_but_its_own_place(part, place):
+    """The reason stands beside the place, and what is lost elsewhere is found as in any other schema."""
+    for provider in ALL:
+        found = trial(adapt(record({"a": part, "b": {"type": "object", "properties": {"x": STRING}}}), provider))
+        assert found.untried == [f"/properties/a{place}: {WHY}"], provider
+        assert {loss.path: loss.what for loss in found.losses} == {"/properties/b/additionalProperties": OPEN}, provider
+        assert trial(adapt(record({"a": part, "b": STRING}, ["a"]), provider)).untried == [f"/properties/a{place}: {WHY}" if place else f"#: {WHY}"], provider
+
+
+def test_a_pattern_that_tells_which_option_an_answer_took_keeps_it_from_being_read():
+    """OpenAI and Gemini get a tuple as a list whose items are the first or the second of its schemas."""
+    first, second = (f"/properties/a/prefixItems/{number}: {WHY}" for number in (0, 1))
+    for provider, untried in (("openai", [first, second]), ("anthropic", [second]), ("gemini", [first, second])):
+        assert trial(adapt(record({"a": {"type": "array", "prefixItems": [STRING, WRONG]}, "b": STRING}), provider)).untried == untried
+
+
+def test_no_text_is_sought_for_a_very_long_pattern():
+    for repeated, untried in ((4990, []), (5010, ["/properties/a"])):
+        found = trial(adapt(record({"a": {"type": "string", "pattern": f"^{'ab' * repeated}$"}, "b": TEXT}), "anthropic"))
+        assert found.untried == untried and found.tried
+
+
+@pytest.mark.parametrize("schema, untried", [
+    ({"type": "array", "items": {"type": "string", "enum": []}}, ["/items"]), ({"type": "array", "prefixItems": [STRING], "items": False}, []), ({"type": "array", "items": False}, []),
+    ({"type": "array", "prefixItems": [{"const": 1}], "items": {"const": 1}, "uniqueItems": True}, ["/items"]),
+    ({"type": "object", "additionalProperties": {"type": "integer", "minimum": 2, "maximum": 1}}, ["/additionalProperties"]), (record({}), [])])
+def test_items_and_further_properties_without_a_value_are_named(schema, untried):
+    assert trial(adapt(schema, "anthropic")).untried == untried
+
+
 @pytest.mark.parametrize("pattern", [
     r"^[A-Z]{2}-\d+$", r"^(draft|final)$", r"^#(?:[0-9a-f]{3}){1,2}$", r"^\+?[1-9]\d{6,14}$", r"^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}$", r"^(?!x)[a-z]+$",
     r"^\p{L}+$", r"^[^\s@]+@[^\s@]+\.[a-z]{2,}$", r"^\x41\u0042\cJ?$", r"^a|b$", r"^(?<year>\d{4})-(0[1-9]|1[0-2])$", r"^.{3}$", r"^[\w.-]*$"])

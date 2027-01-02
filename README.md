@@ -172,7 +172,7 @@ tool, adapted = as_tool("create_order", "Create an order", OrderModel, "anthropi
 order, errors = adapted.parse(block.input)            # the arguments of a tool call, decoded or as JSON text
 ```
 
-`adapted.changes` lists every change with its path; `adapted.problems` lists what cannot be expressed for that provider at all; `adapted.warnings` lists what only some of its models refuse. `adapted.write(value)` puts a value of your shape into that of the provider. `trial(adapted).losses` lists what gets lost, and `untried` the places for which no value was found.
+`adapted.changes` lists every change with its path; `adapted.problems` lists what cannot be expressed for that provider at all; `adapted.warnings` lists what only some of its models refuse. `adapted.write(value)` puts a value of your shape into that of the provider. `trial(adapted).losses` lists what gets lost, and `untried` the places for which no value was found, with the reason where a pattern cannot be checked.
 
 ### Null or left out?
 

@@ -1,10 +1,11 @@
 """The validator against the standards it follows: patterns, formats, references and older drafts."""
 
+import sys
 import warnings
 
 import pytest
 
-from brillq_schema import Validator, adapt, validate
+from brillq_schema import Validator, adapt, patterns, validate
 
 # ------------------------------------------------------------------ patterns
 
@@ -33,6 +34,33 @@ def test_patterns_mean_what_they_mean_in_ecmascript(pattern, matching, other):
             assert validate(text, {"pattern": pattern}) == [], text
         for text in other:
             assert validate(text, {"pattern": pattern}), text
+
+
+@pytest.mark.parametrize("name", list("dDwWsS"))
+def test_an_escape_means_the_same_characters_inside_and_outside_a_class(name):
+    """Inside a class \\D is written out for Python; outside it is what \\d is not, which compiles faster."""
+    every = "".join(map(chr, range(sys.maxunicode + 1)))
+    found, inside, opposite = (patterns.compile_pattern(text).sub("", every) for text in (f"\\{name}", f"[\\{name}]", f"\\{name.swapcase()}"))
+    assert found == inside and len(found) + len(opposite) == len(every) and not set(found) & set(opposite)
+
+
+def test_a_pattern_is_translated_once_also_when_it_is_wrong(monkeypatch):
+    translated, translate = [], patterns._translate
+    monkeypatch.setattr(patterns, "_translate", lambda pattern: translated.append(pattern) or translate(pattern))
+    patterns._compiled.cache_clear()
+    for pattern in ("^right$", "(wrong"):
+        for _ in range(3):
+            try:
+                validate(["right"] * 5, {"items": {"pattern": pattern}})
+            except ValueError as error:
+                assert "the pattern '(wrong' cannot be checked" in str(error)
+    assert translated == ["^right$", "(wrong"]
+
+
+def test_a_very_long_pattern_is_told_in_short():
+    with pytest.raises(ValueError, match="cannot be checked") as caught:
+        validate("text", {"pattern": "(" + "abc" * 5000})
+    assert str(caught.value).startswith("the pattern '(abcabc") and "...' cannot be checked: missing )" in str(caught.value) and len(str(caught.value)) < 400
 
 
 @pytest.mark.parametrize("text, valid", [
