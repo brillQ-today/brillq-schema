@@ -40,17 +40,17 @@ def build_parser() -> argparse.ArgumentParser:
     providers = [p for p in PROVIDERS if p != "generic"]
     run = sub.add_parser("adapt", help="print the schema adapted for one provider")
     run.add_argument("schema", help="JSON Schema file, or - for stdin")
-    run.add_argument("--provider", choices=providers, required=True)
+    run.add_argument("--provider", choices=providers, required=True, help="who shall take the schema")
     run.add_argument("--tool", metavar="NAME", help="print a tool definition with this name")
     run.add_argument("--description", default="", help="tool description")
     check = sub.add_parser("check", help="compare the providers: who takes the schema, what holds each rule, what is lost")
-    check.add_argument("schema")
-    check.add_argument("--provider", choices=[*providers, "all"], default="all")
-    check.add_argument("--json", action="store_true")
+    check.add_argument("schema", help="JSON Schema file, or - for stdin")
+    check.add_argument("--provider", choices=[*providers, "all"], default="all", help="only this one (default: all)")
+    check.add_argument("--json", action="store_true", help="print JSON")
     report_option(check)
     val = sub.add_parser("validate", help="validate an answer against the original schema")
     val.add_argument("answer", help="JSON answer file, or - for stdin")
-    val.add_argument("--schema", required=True)
+    val.add_argument("--schema", required=True, help="the original JSON Schema file, or - for stdin")
     val.add_argument("--provider", choices=providers, help="restore the answer from this provider's shape first")
     for command in (run, check, val):
         command.add_argument("--absent", choices=["null", "object"], default="null",
